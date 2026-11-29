@@ -4,6 +4,7 @@
  * - 작업: 만든 뒤 시간이 지나면 queued → generating → editing → completed 로 넘어간다
  * - 결과: 브라우저에서 고른 사진을 이어 붙인 짧은 테스트 영상(WebM)을 만든다
  * - 프롬프트에 "실패"를 넣으면 생성 단계에서 실패한다 (retryable)
+ * - 자막을 넣으면 테스트 영상 아래쪽에 그려 준다. 음악은 테스트 영상에 넣지 않는다
  * - 녹화를 지원하지 않는 환경이면 결과 파일이 없으므로 EDIT_FAILED로 실패한다
  * - 작업은 모듈 메모리에 남아서, 화면을 나갔다 돌아와도 진행 중인 작업을 다시 찾을 수 있다
  */
@@ -36,6 +37,7 @@ interface StoredJob {
   startedAt: number
   photos: GroupPhoto[]
   shouldFail: boolean
+  caption: string | undefined
   rendering: Promise<string | null> | null
 }
 
@@ -79,6 +81,7 @@ function advance(stored: StoredJob): DiaryJob {
     stored.job = { ...job, status: 'editing', updatedAt: now }
     stored.rendering = createTestVideo(
       stored.photos.map((photo) => ({ imageUrl: photo.fileUrl, title: photo.regionName, date: photo.visitDate })),
+      stored.caption,
     ).then(
       (url) => {
         // 녹화를 못 하는 브라우저면 결과 파일이 없다. 완료로 두지 않고 실패로 알린다 (PR #28 리뷰)
@@ -102,7 +105,7 @@ export const mockDiaryServer = {
     return photosOf(groupId)
   },
 
-  async createJob({ groupId, photoIds, representativePhotoId, style, prompt }: CreateDiaryJobRequest): Promise<DiaryJob> {
+  async createJob({ groupId, photoIds, representativePhotoId, style, prompt, caption }: CreateDiaryJobRequest): Promise<DiaryJob> {
     await delay()
     const active = [...jobs.values()].find(({ job }) => job.groupId === groupId && job.status !== 'completed' && job.status !== 'failed')
     if (active) throw new ApiError(409, 'VIDEO_JOB_ACTIVE', '이 그룹에서 만들고 있는 영상이 있어요. 끝나면 다시 시도해 주세요.')
@@ -127,7 +130,14 @@ export const mockDiaryServer = {
       retryAfterSeconds: null,
       resultUrl: null,
     }
-    jobs.set(job.id, { job, startedAt: Date.now(), photos: ordered, shouldFail: Boolean(prompt?.includes('실패')), rendering: null })
+    jobs.set(job.id, {
+      job,
+      startedAt: Date.now(),
+      photos: ordered,
+      shouldFail: Boolean(prompt?.includes('실패')),
+      caption: caption?.trim() || undefined,
+      rendering: null,
+    })
     return job
   },
 

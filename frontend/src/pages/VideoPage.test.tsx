@@ -16,6 +16,10 @@ function renderPage(group = defaultGroup) {
     selectGroup: () => {},
     createGroup: async () => group,
     joinGroup: async () => group,
+    leaveGroup: async () => {},
+    deleteGroup: async () => {},
+    groupNotice: null,
+    clearGroupNotice: () => {},
   }
   return render(
     <MemoryRouter>
@@ -72,6 +76,23 @@ describe('VideoPage', () => {
     fireEvent.click(screen.getByRole('radio', { name: /영화처럼/ }))
     expect(screen.getByRole('radio', { name: /영화처럼/ }).getAttribute('aria-checked')).toBe('true')
     expect(screen.getByRole('radio', { name: /자연스럽게/ }).getAttribute('aria-checked')).toBe('false')
+  })
+
+  it('자막과 배경 음악을 골라 만들기 요청에 함께 보낸다 (음악 기본은 끄기)', async () => {
+    const createJob = vi.spyOn(mockDiaryServer, 'createJob')
+    renderPage({ ...defaultGroup, groupId: 303 })
+    await screen.findByText('사진 고르기')
+
+    expect(screen.getByRole('radio', { name: /음악 없이/ }).getAttribute('aria-checked')).toBe('true')
+    photoButtons().slice(0, 3).forEach((button) => fireEvent.click(button))
+    fireEvent.change(screen.getByLabelText(/자막/), { target: { value: '  행궁동 산책  ' } })
+    expect(screen.getByText('10/80')).toBeTruthy()
+    fireEvent.click(screen.getByRole('radio', { name: /기본 음악/ }))
+    fireEvent.click(screen.getByRole('button', { name: '영상 만들기' }))
+
+    await screen.findByText('영상을 만들고 있어요')
+    expect(createJob).toHaveBeenCalledWith(expect.objectContaining({ caption: '행궁동 산책', music: 'default' }))
+    createJob.mockRestore()
   })
 
   it('만드는 중에 나갔다 돌아오면 진행 중인 작업을 이어서 보여준다', async () => {

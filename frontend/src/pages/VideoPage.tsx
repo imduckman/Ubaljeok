@@ -11,10 +11,13 @@ import { useDiaryJob } from '../features/video/application/useDiaryJob'
 import { DiaryJobView } from '../features/video/presentation/DiaryJobView'
 import { DiaryPhotoPicker } from '../features/video/presentation/DiaryPhotoPicker'
 import { StylePicker } from '../features/video/presentation/StylePicker'
+import { MusicPicker } from '../features/video/presentation/MusicPicker'
 import {
   MAX_DIARY_PHOTOS,
   MIN_DIARY_PHOTOS,
   PROMPT_MAX_LENGTH,
+  CAPTION_MAX_LENGTH,
+  type DiaryMusic,
   validateSelection,
   type DiaryStyle,
   type GroupPhoto,
@@ -65,6 +68,9 @@ function VideoDiary({ groupId, groupName }: { groupId: number; groupName: string
   const { ids: selectedIds, representativeId } = selection
   const [style, setStyle] = useState<DiaryStyle>('natural')
   const [prompt, setPrompt] = useState('')
+  const captionId = useId()
+  const [caption, setCaption] = useState('')
+  const [music, setMusic] = useState<DiaryMusic>('off')
   const diary = useDiaryJob(groupId)
 
   useEffect(() => {
@@ -101,8 +107,17 @@ function VideoDiary({ groupId, groupName }: { groupId: number; groupName: string
 
   const submit = () => {
     if (selectionProblem || representativeId === null) return
-    const trimmed = prompt.trim()
-    void diary.start({ groupId, photoIds: selectedIds, representativePhotoId: representativeId, style, prompt: trimmed || undefined })
+    const trimmedPrompt = prompt.trim()
+    const trimmedCaption = caption.trim()
+    void diary.start({
+      groupId,
+      photoIds: selectedIds,
+      representativePhotoId: representativeId,
+      style,
+      prompt: trimmedPrompt || undefined,
+      caption: trimmedCaption || undefined,
+      music,
+    })
   }
 
   const topBar = (
@@ -278,6 +293,32 @@ function VideoDiary({ groupId, groupName }: { groupId: number; groupName: string
             <span className={styles.textCount}>
               {prompt.length}/{PROMPT_MAX_LENGTH}
             </span>
+          </section>
+
+          <section className={styles.section}>
+            <label htmlFor={captionId} className={styles.sectionTitle}>
+              자막 <span className={styles.optional}>(선택)</span>
+            </label>
+            <input
+              id={captionId}
+              className={styles.input}
+              type="text"
+              maxLength={CAPTION_MAX_LENGTH}
+              placeholder="2026.11 행궁동 산책"
+              value={caption}
+              onChange={(event) => setCaption(event.target.value)}
+            />
+            <span className={styles.textCount}>
+              {caption.length}/{CAPTION_MAX_LENGTH}
+            </span>
+          </section>
+
+          <section className={styles.section} aria-labelledby="diary-music">
+            <h2 id="diary-music" className={styles.sectionTitle}>
+              배경 음악
+            </h2>
+            <MusicPicker value={music} onChange={setMusic} />
+            {USE_MOCK_API && music === 'default' ? <p className={styles.fieldHint}>테스트 영상에는 음악이 들어가지 않아요. 실제 영상에서 적용돼요.</p> : null}
           </section>
 
           {diary.errorMessage ? (

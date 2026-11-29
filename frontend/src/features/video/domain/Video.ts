@@ -6,8 +6,17 @@
 export const MIN_DIARY_PHOTOS = 3
 export const MAX_DIARY_PHOTOS = 5
 export const PROMPT_MAX_LENGTH = 200
+/** 영상 아래에 들어가는 한 줄 자막 (MVP 5장: trim 후 0–80자) */
+export const CAPTION_MAX_LENGTH = 80
 
 export type DiaryStyle = 'cinematic' | 'animation' | 'natural' | 'funny'
+/** 배경 음악. 기본은 끄기 (MVP 5장: off/default) */
+export type DiaryMusic = 'off' | 'default'
+
+export const MUSIC_OPTIONS: { value: DiaryMusic; label: string }[] = [
+  { value: 'off', label: '음악 없이' },
+  { value: 'default', label: '기본 음악' },
+]
 export type DiaryJobStatus = 'queued' | 'generating' | 'editing' | 'completed' | 'failed'
 export type DiaryMode = 'mock' | 'real'
 
@@ -48,6 +57,8 @@ export interface CreateDiaryJobRequest {
   representativePhotoId: number
   style: DiaryStyle
   prompt?: string
+  caption?: string
+  music?: DiaryMusic
 }
 
 /** 고른 사진이 영상을 만들 수 있는 상태인지. 문제가 없으면 null */

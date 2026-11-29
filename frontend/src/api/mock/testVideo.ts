@@ -32,7 +32,13 @@ function drawCover(context: CanvasRenderingContext2D, image: HTMLImageElement, z
   context.drawImage(image, (WIDTH - width) / 2, (HEIGHT - height) / 2, width, height)
 }
 
-function drawFrame(context: CanvasRenderingContext2D, frame: TestVideoFrame, image: HTMLImageElement | null, progress: number) {
+function drawFrame(
+  context: CanvasRenderingContext2D,
+  frame: TestVideoFrame,
+  image: HTMLImageElement | null,
+  progress: number,
+  caption: string | undefined,
+) {
   context.fillStyle = '#0e0f14'
   context.fillRect(0, 0, WIDTH, HEIGHT)
   if (image) drawCover(context, image, 1 + progress * 0.08)
@@ -49,6 +55,20 @@ function drawFrame(context: CanvasRenderingContext2D, frame: TestVideoFrame, ima
   context.fillText(frame.title, 24, HEIGHT - 64)
   context.font = '600 16px Pretendard Variable, sans-serif'
   context.fillText(frame.date, 24, HEIGHT - 36)
+
+  // 사용자가 넣은 자막: 화면 가운데 아래, 반투명 띠 위에 한 줄
+  if (caption) {
+    context.font = '700 18px Pretendard Variable, sans-serif'
+    const width = Math.min(context.measureText(caption).width + 28, WIDTH - 32)
+    context.fillStyle = 'rgba(14,15,20,0.55)'
+    context.beginPath()
+    context.roundRect((WIDTH - width) / 2, HEIGHT - 150, width, 36, 10)
+    context.fill()
+    context.fillStyle = '#ffffff'
+    context.textAlign = 'center'
+    context.fillText(caption, WIDTH / 2, HEIGHT - 126, WIDTH - 48)
+    context.textAlign = 'left'
+  }
 
   // 테스트 영상 표시
   context.fillStyle = 'rgba(255,184,0,0.95)'
@@ -67,7 +87,7 @@ function drawFrame(context: CanvasRenderingContext2D, frame: TestVideoFrame, ima
   }
 }
 
-export async function createTestVideo(frames: TestVideoFrame[]): Promise<string | null> {
+export async function createTestVideo(frames: TestVideoFrame[], caption?: string): Promise<string | null> {
   if (typeof MediaRecorder === 'undefined' || typeof document === 'undefined' || frames.length === 0) return null
   const canvas = document.createElement('canvas')
   canvas.width = WIDTH
@@ -79,7 +99,7 @@ export async function createTestVideo(frames: TestVideoFrame[]): Promise<string 
   const mimeType = ['video/webm;codecs=vp9', 'video/webm;codecs=vp8', 'video/webm'].find((type) => MediaRecorder.isTypeSupported(type))
   if (!mimeType) return null
 
-  drawFrame(context, frames[0], images[0], 0)
+  drawFrame(context, frames[0], images[0], 0, caption)
   let recorder: MediaRecorder
   try {
     recorder = new MediaRecorder(canvas.captureStream(FPS), { mimeType })
@@ -105,7 +125,7 @@ export async function createTestVideo(frames: TestVideoFrame[]): Promise<string 
       if (elapsed >= totalMs) return resolve()
       const index = Math.min(Math.floor(elapsed / (SECONDS_PER_PHOTO * 1000)), frames.length - 1)
       const progress = (elapsed - index * SECONDS_PER_PHOTO * 1000) / (SECONDS_PER_PHOTO * 1000)
-      drawFrame(context, frames[index], images[index], progress)
+      drawFrame(context, frames[index], images[index], progress, caption)
       // 탭이 숨겨져도 녹화가 멈추지 않게 타이머로 그린다
       setTimeout(tick, 1000 / FPS)
     }
