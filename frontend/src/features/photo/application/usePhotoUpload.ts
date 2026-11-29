@@ -24,6 +24,18 @@ export interface UploadItem {
 
 export type UploadPhase = 'selecting' | 'uploading' | 'finished'
 
+/** 사진 한 장을 올린 결과. 화면은 이걸 보고 Toast·코인 알림을 띄운다 */
+export type UploadOutcome =
+  | { ok: true; item: UploadItem; result: UploadPhotoResponse }
+  | { ok: false; item: UploadItem; state: Pick<UploadItem, 'status' | 'message' | 'retryable'> }
+
+export interface PhotoUploadCallbacks {
+  /** 한 장이 끝날 때마다. single은 다시 올리기·동네 고르기처럼 한 장만 따로 올린 경우 */
+  onItemFinished?: (outcome: UploadOutcome, source: 'batch' | 'single') => void
+  /** "N장 올리기"로 시작한 묶음이 모두 끝났을 때 */
+  onBatchFinished?: (outcomes: UploadOutcome[]) => void
+}
+
 let itemSequence = 0
 
 /** 서버 오류를 사진 한 장의 상태로 바꾼다 (API.md `POST /api/photos` Errors) */
@@ -47,7 +59,12 @@ function toFailedState(error: unknown): Pick<UploadItem, 'status' | 'message' | 
   return { status: 'failed', message: getErrorMessage(error, '사진을 올리지 못했어요. 다시 시도해 주세요.'), retryable: true }
 }
 
-export function usePhotoUpload(groupId: number | null) {
+export function usePhotoUpload(groupId: number | null, callbacks: PhotoUploadCallbacks = {}) {
+  // 화면이 매번 새 함수를 넘겨도 업로드 흐름이 다시 만들어지지 않게 최신 함수만 기억한다
+  const callbacksRef = useRef(callbacks)
+  useEffect(() => {
+    callbacksRef.current = callbacks
+  })
   const [items, setItems] = useState<UploadItem[]>([])
   const [phase, setPhase] = useState<UploadPhase>('selecting')
   const [notice, setNotice] = useState<string | null>(null)
@@ -101,16 +118,25 @@ export function usePhotoUpload(groupId: number | null) {
     setNotice(null)
   }, [])
 
+  /** 한 장을 올리고 결과를 돌려준다. 화면을 떠나 취소됐으면 null */
   const uploadOne = useCallback(
-    async (item: UploadItem, signal: AbortSignal, regionCode = item.regionCode) => {
-      if (groupId === null || signal.aborted) return
+    async (item: UploadItem, signal: AbortSignal, source: 'batch' | 'single', regionCode = item.regionCode): Promise<UploadOutcome | null> => {
+      if (groupId === null || signal.aborted) return null
       patch(item.id, { status: 'uploading', message: undefined, regionCode })
+      let outcome: UploadOutcome
       try {
         const result = await uploadPhoto({ groupId, file: item.file, regionCode }, signal)
-        if (!signal.aborted) patch(item.id, { status: 'done', result })
+        if (signal.aborted) return null
+        patch(item.id, { status: 'done', result })
+        outcome = { ok: true, item, result }
       } catch (error) {
-        if (!signal.aborted) patch(item.id, toFailedState(error))
+        if (signal.aborted) return null
+        const state = toFailedState(error)
+        patch(item.id, state)
+        outcome = { ok: false, item, state }
       }
+      callbacksRef.current.onItemFinished?.(outcome, source)
+      return outcome
     },
     [groupId, patch],
   )
@@ -122,24 +148,27 @@ export function usePhotoUpload(groupId: number | null) {
     if (queue.length === 0 || groupId === null || !signal || signal.aborted) return
     setPhase('uploading')
     setProgress({ done: 0, total: queue.length })
+    const outcomes: UploadOutcome[] = []
     for (const [index, item] of queue.entries()) {
-      await uploadOne(item, signal)
+      const outcome = await uploadOne(item, signal, 'batch')
       if (signal.aborted) return
+      if (outcome) outcomes.push(outcome)
       setProgress({ done: index + 1, total: queue.length })
     }
     setPhase('finished')
+    callbacksRef.current.onBatchFinished?.(outcomes)
   }, [groupId, uploadOne])
 
   const retryItem = useCallback((id: string) => {
     const item = itemsRef.current.find((candidate) => candidate.id === id)
     const signal = requestsRef.current?.signal
-    if (item?.status === 'failed' && item.retryable && signal) void uploadOne(item, signal)
+    if (item?.status === 'failed' && item.retryable && signal) void uploadOne(item, signal, 'single')
   }, [uploadOne])
 
   const assignRegion = useCallback((id: string, regionCode: string) => {
     const item = itemsRef.current.find((candidate) => candidate.id === id)
     const signal = requestsRef.current?.signal
-    if (item?.status === 'needsRegion' && signal) void uploadOne(item, signal, regionCode)
+    if (item?.status === 'needsRegion' && signal) void uploadOne(item, signal, 'single', regionCode)
   }, [uploadOne])
 
   const reset = useCallback(() => {

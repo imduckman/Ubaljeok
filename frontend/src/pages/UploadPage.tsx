@@ -5,6 +5,9 @@ import { Button } from '../shared/components/ui/Button'
 import { ProgressBar } from '../shared/components/ui/ProgressBar'
 import { useGroups } from '../features/group/application/useGroups'
 import { usePhotoUpload } from '../features/photo/application/usePhotoUpload'
+import { batchNotices, singleNotice } from '../features/photo/application/uploadNotices'
+import { useWalletContext } from '../features/wallet/application/useWallet'
+import { useToast } from '../shared/components/toast/useToast'
 import { PhotoPicker } from '../features/photo/presentation/PhotoPicker'
 import { RegionPickerSheet } from '../shared/components/ui/RegionPickerSheet'
 import { UploadResultList } from '../features/photo/presentation/UploadResultList'
@@ -33,7 +36,19 @@ export function UploadPage() {
 
 function GroupPhotoUpload({ groupId, groupName }: { groupId: number; groupName: string }) {
   const navigate = useNavigate()
-  const upload = usePhotoUpload(groupId)
+  const { showToast } = useToast()
+  const { announceSettlement } = useWalletContext()
+  const upload = usePhotoUpload(groupId, {
+    onItemFinished: (outcome, source) => {
+      // 서버가 코인 정산을 알려주면 지갑 숫자·코인 Toast·첫 방문 카드를 띄운다 (정산 전에는 settlement가 없어 아무것도 안 함)
+      if (outcome.ok) {
+        const { visit, settlement } = outcome.result
+        announceSettlement({ groupId, groupName, regionCode: visit.regionCode, regionName: visit.regionName, settlement })
+      }
+      if (source === 'single') showToast(singleNotice(outcome))
+    },
+    onBatchFinished: (outcomes) => batchNotices(outcomes).forEach(showToast),
+  })
   const [regionTargetId, setRegionTargetId] = useState<string | null>(null)
 
   const { items, phase, notice, progress, readyCount, invalidCount } = upload
