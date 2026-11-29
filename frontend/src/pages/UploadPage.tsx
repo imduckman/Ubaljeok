@@ -45,7 +45,10 @@ function GroupPhotoUpload({ groupId, groupName }: { groupId: number; groupName: 
         const { visit, settlement } = outcome.result
         announceSettlement({ groupId, groupName, regionCode: visit.regionCode, regionName: visit.regionName, settlement })
       }
-      if (source === 'single') showToast(singleNotice(outcome))
+      if (source === 'single') {
+        const notice = singleNotice(outcome)
+        if (notice) showToast(notice)
+      }
     },
     onBatchFinished: (outcomes) => batchNotices(outcomes).forEach(showToast),
   })

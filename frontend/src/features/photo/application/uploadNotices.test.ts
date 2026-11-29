@@ -36,14 +36,36 @@ describe('batchNotices', () => {
   })
 })
 
+describe('코인 Toast가 뜬 결과', () => {
+  const withCoin = (reward: number, tollPaid = 0): UploadOutcome => {
+    const outcome = uploaded('행궁동')
+    if (outcome.ok) outcome.result.settlement = { reward, tollPaid, balance: 440 }
+    return outcome
+  }
+
+  it('묶음에서 코인 Toast가 있으면 "올렸어요" 안내는 생략하고 확인 필요 안내만 남긴다', () => {
+    expect(batchNotices([withCoin(100), uploaded('영통1동')])).toEqual([])
+    expect(batchNotices([withCoin(0, 30), failed]).map((notice) => notice.title)).toEqual(['1장은 확인이 필요해요'])
+  })
+
+  it('정산이 0이면 평소처럼 안내한다', () => {
+    expect(batchNotices([withCoin(0)])[0].title).toBe('사진 1장을 올렸어요')
+    expect(singleNotice(withCoin(0))?.title).toBe('행궁동에 기록했어요')
+  })
+
+  it('한 장 올리기에서 코인 Toast가 있으면 따로 알리지 않는다', () => {
+    expect(singleNotice(withCoin(10))).toBeNull()
+  })
+})
+
 describe('singleNotice', () => {
   it('성공하면 동네와 코인 대상 여부를 알린다', () => {
     expect(singleNotice(uploaded('행궁동'))).toEqual({ tone: 'info', title: '행궁동에 기록했어요', description: '코인 대상 방문이에요' })
-    expect(singleNotice(uploaded('행궁동', false)).description).toBe('30일이 지난 사진이라 코인은 받을 수 없어요')
+    expect(singleNotice(uploaded('행궁동', false))?.description).toBe('30일이 지난 사진이라 코인은 받을 수 없어요')
   })
 
   it('실패하면 오류로 알린다', () => {
     expect(singleNotice(failed)).toEqual({ tone: 'error', title: '사진을 올리지 못했어요', description: '사진을 올리지 못했어요.' })
-    expect(singleNotice(needsRegion).title).toBe('동네를 다시 골라주세요')
+    expect(singleNotice(needsRegion)?.title).toBe('동네를 다시 골라주세요')
   })
 })
