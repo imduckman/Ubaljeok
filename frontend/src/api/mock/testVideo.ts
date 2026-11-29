@@ -56,17 +56,30 @@ function drawFrame(
   context.font = '600 16px Pretendard Variable, sans-serif'
   context.fillText(frame.date, 24, HEIGHT - 36)
 
-  // 사용자가 넣은 자막: 화면 가운데 아래, 반투명 띠 위에 한 줄
+  // 사용자가 넣은 자막: 화면 가운데 아래, 반투명 띠 위에 한 줄.
+  // 길면 글자를 12px까지 줄이고, 그래도 넘치면 뒤를 …로 자른다 (글자를 옆으로 찌그러뜨리지 않게)
   if (caption) {
-    context.font = '700 18px Pretendard Variable, sans-serif'
-    const width = Math.min(context.measureText(caption).width + 28, WIDTH - 32)
+    const maxTextWidth = WIDTH - 60
+    let fontSize = 18
+    context.font = `700 ${fontSize}px Pretendard Variable, sans-serif`
+    while (fontSize > 12 && context.measureText(caption).width > maxTextWidth) {
+      fontSize -= 1
+      context.font = `700 ${fontSize}px Pretendard Variable, sans-serif`
+    }
+    let shown = caption
+    if (context.measureText(shown).width > maxTextWidth) {
+      let text = caption
+      while (text.length > 1 && context.measureText(`${text}…`).width > maxTextWidth) text = text.slice(0, -1)
+      shown = `${text}…`
+    }
+    const width = Math.min(context.measureText(shown).width + 28, WIDTH - 32)
     context.fillStyle = 'rgba(14,15,20,0.55)'
     context.beginPath()
     context.roundRect((WIDTH - width) / 2, HEIGHT - 150, width, 36, 10)
     context.fill()
     context.fillStyle = '#ffffff'
     context.textAlign = 'center'
-    context.fillText(caption, WIDTH / 2, HEIGHT - 126, WIDTH - 48)
+    context.fillText(shown, WIDTH / 2, HEIGHT - 126)
     context.textAlign = 'left'
   }
 

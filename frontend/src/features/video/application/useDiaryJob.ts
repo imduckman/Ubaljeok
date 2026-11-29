@@ -14,6 +14,9 @@ import { findActiveJob, isFinished, normalizeJob, pollDelayMs, type CreateDiaryJ
  * - 만들기 재시도: 같은 내용이면 같은 Idempotency-Key를 다시 쓴다. 서버가 확실히 답한 뒤에만 키를 버린다
  */
 
+/** 서버에 영상 API가 아직 없을 때 오는 응답 */
+const NOT_READY_STATUSES = [404, 405, 501]
+
 /** 기다려도 결과가 바뀌지 않는 조회 오류 */
 const STOP_POLLING_STATUSES = [401, 403, 404]
 
@@ -77,6 +80,11 @@ export function useDiaryJob(groupId: number) {
             showJob(active)
             return
           }
+        }
+        // 실제 API 모드에서 영상 API가 아직 없으면 서버 원문(예: Not Found) 대신 준비 중이라고 알린다
+        if (error instanceof ApiError && NOT_READY_STATUSES.includes(error.status)) {
+          setErrorMessage('영상 만들기는 아직 준비 중이에요. 열리면 바로 만들 수 있어요.')
+          return
         }
         setErrorMessage(getErrorMessage(error, '영상 만들기를 시작하지 못했어요. 잠시 후 다시 시도해 주세요.'))
       } finally {

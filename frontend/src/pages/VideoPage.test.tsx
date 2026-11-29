@@ -1,5 +1,6 @@
 import { fireEvent, render, screen } from '@testing-library/react'
 import { mockDiaryServer } from '../api/mock/mockDiary'
+import { ApiError } from '../shared/types/api'
 import { MemoryRouter } from 'react-router'
 import { GroupContext, type GroupContextValue } from '../features/group/application/groupContext'
 import { VideoPage } from './VideoPage'
@@ -92,6 +93,18 @@ describe('VideoPage', () => {
 
     await screen.findByText('영상을 만들고 있어요')
     expect(createJob).toHaveBeenCalledWith(expect.objectContaining({ caption: '행궁동 산책', music: 'default' }))
+    createJob.mockRestore()
+  })
+
+  it('서버에 영상 API가 아직 없으면(404) 서버 원문 대신 준비 중이라고 알린다', async () => {
+    const createJob = vi.spyOn(mockDiaryServer, 'createJob').mockRejectedValueOnce(new ApiError(404, 'UNKNOWN', 'Not Found'))
+    renderPage({ ...defaultGroup, groupId: 404 })
+    await screen.findByText('사진 고르기')
+    photoButtons().slice(0, 3).forEach((button) => fireEvent.click(button))
+    fireEvent.click(screen.getByRole('button', { name: '영상 만들기' }))
+
+    expect(await screen.findByText('영상 만들기는 아직 준비 중이에요. 열리면 바로 만들 수 있어요.')).toBeTruthy()
+    expect(screen.queryByText('Not Found')).toBeNull()
     createJob.mockRestore()
   })
 
