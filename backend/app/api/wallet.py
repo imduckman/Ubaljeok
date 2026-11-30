@@ -4,14 +4,14 @@ from datetime import UTC, datetime
 from typing import Annotated
 
 from fastapi import APIRouter, Query
-from sqlalchemy import select
+from sqlalchemy import func, select, true
+from sqlalchemy.orm import aliased
 
 from app.api.deps import DbSession, GroupMembership
 from app.core.errors import AppError
-from app.models import CoinTransaction, Region
+from app.models import CoinTransaction, Region, Wallet
 from app.schemas.wallet import WalletResponse, WalletTransactionOut
 from app.services.photo_processing import KST
-from app.services.wallet import wallet_balance
 
 router = APIRouter(prefix="/groups", tags=["wallet"])
 
@@ -41,14 +41,36 @@ def get_wallet(
         .limit(limit + 1)
     )
     if cursor is not None:
-        if not cursor.isdigit():
+        # 응답에서 발급한 양의 BIGINT ID만 받는다. isdigit()은 '²'도 허용한다.
+        if (
+            not cursor.isascii()
+            or not cursor.isdecimal()
+            or len(cursor) > 19
+            or not 0 < int(cursor) <= 2**63 - 1
+        ):
             raise AppError(400, "VALIDATION_ERROR", "입력한 내용을 다시 확인하세요.")
         query = query.where(CoinTransaction.id < int(cursor))
 
-    rows = db.execute(query).all()
+    # 하나의 SQL로 잔액과 원장을 읽어 동시 정산 중에도 같은 스냅샷을 사용한다.
+    # 잔액 한 행을 기준으로 OUTER JOIN하여 거래가 없어도 잔액을 반환한다.
+    ledger = query.subquery()
+    transaction = aliased(CoinTransaction, ledger)
+    wallet = select(
+        func.coalesce(
+            select(Wallet.balance).where(Wallet.group_id == group_id).scalar_subquery(), 0
+        ).label("balance")
+    ).subquery()
+    snapshot = db.execute(
+        select(wallet.c.balance, transaction, ledger.c.region_code)
+        .select_from(wallet)
+        .outerjoin(ledger, true())
+        .order_by(transaction.id.desc())
+    ).all()
+    balance = snapshot[0][0]
+    rows = [(tx, code) for _, tx, code in snapshot if tx is not None]
     page = rows[:limit]
     return WalletResponse(
-        balance=wallet_balance(db, group_id),
+        balance=balance,
         transactions=[
             WalletTransactionOut(
                 id=tx.id,
