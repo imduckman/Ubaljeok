@@ -22,6 +22,7 @@ from app.schemas.group import (
     Role,
 )
 from app.services.wallet import wallet_balance
+from app.services.game_lock import lock_game_write
 
 router = APIRouter(prefix="/groups", tags=["groups"])
 
@@ -160,6 +161,7 @@ def _remove_group(db: Session, group: Group, user_id: int, media_root: Path) -> 
 def _locked_group_or_retry(
     db: Session, group_id: int, user_id: int, media_root: Path
 ) -> Group | None:
+    lock_game_write(db)
     group = db.scalar(select(Group).where(Group.id == group_id).with_for_update())
     if group is not None:
         return group
