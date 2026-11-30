@@ -1,7 +1,7 @@
 import { fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import { MemoryRouter } from 'react-router'
 import { GroupContext, type GroupContextValue } from '../features/group/application/groupContext'
-import { WalletContext, type WalletContextValue } from '../features/wallet/application/walletContext'
+import { WalletContext } from '../features/wallet/application/walletContext'
 import { ToastProvider } from '../shared/components/toast/ToastProvider'
 import { UploadPage } from './UploadPage'
 
@@ -22,12 +22,13 @@ function renderPage() {
     groupNotice: null,
     clearGroupNotice: () => {},
   }
-  const wallet: WalletContextValue = {
+  const wallet = {
     balances: {},
     loadStates: {},
     recentChanges: {},
     loadWallet: async () => {},
     announceSettlement,
+    applyBalance: vi.fn(),
   }
   return render(
     <MemoryRouter>
