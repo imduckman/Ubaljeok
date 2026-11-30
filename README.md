@@ -73,6 +73,11 @@ docker compose -f compose.yaml up --build
 - 내부 연결: `nginx -> api`, `api/worker -> db/redis`
 - 일회성 `migrate`가 DB 준비 후 Alembic 마이그레이션과 수원시 행정동 적재를 실행합니다. 성공하면 API가 시작됩니다. `docker compose ps -a migrate`에서 종료 코드 0을 확인할 수 있습니다.
 - 실패 원인은 `docker compose logs migrate`로 확인합니다. 원인을 해결한 뒤 `docker compose up --build`를 다시 실행합니다. 마이그레이션과 경계 적재는 재실행할 수 있습니다.
+- 시연용 초기화: 사용자·그룹·사진·방문·지갑·소유권을 모두 지우고 시연 데이터를 넣습니다(되돌릴 수 없음, 경계 데이터는 유지).
+  ```bash
+  docker compose exec api python -m app.scripts.demo_reset --yes
+  ```
+  계정 `demo1`~`demo5`, 비밀번호 `demo1234`. 그룹 `우발적`(인계동 랜드마크·행궁동 건물)과 `과동기`(영통1동 건물)가 만들어집니다.
 
 ## 기본 검증 명령
 ```bash
