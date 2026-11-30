@@ -140,3 +140,15 @@ def test_group_deletion_removes_wallet(group: tuple[TestClient, int]) -> None:
     _settle(client, group_id, make_jpeg(GPS_PAJANG, recent()))
     assert client.delete(f"/groups/{group_id}").status_code == 204
     assert client.get(f"/groups/{group_id}/wallet").status_code == 404
+
+
+@pytest.mark.parametrize(
+    "cursor", ["²", "¹", "１２", "-1", "0", "", "1.5", "9" * 100, str(2**63)]
+)
+def test_invalid_wallet_cursor_returns_validation_error(
+    group: tuple[TestClient, int], cursor: str
+) -> None:
+    client, group_id = group
+    response = client.get(f"/groups/{group_id}/wallet", params={"cursor": cursor})
+    assert response.status_code == 400
+    assert response.json()["error"]["code"] == "VALIDATION_ERROR"
