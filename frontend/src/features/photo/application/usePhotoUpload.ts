@@ -76,6 +76,8 @@ export function usePhotoUpload(groupId: number | null, callbacks: PhotoUploadCal
   }, [items])
 
   const requestsRef = useRef<AbortController | null>(null)
+  const uploadQueueRef = useRef<Promise<void>>(Promise.resolve())
+  const pendingItemIds = useRef(new Set<string>())
   useEffect(() => {
     requestsRef.current = new AbortController()
     return () => {
@@ -118,25 +120,37 @@ export function usePhotoUpload(groupId: number | null, callbacks: PhotoUploadCal
     setNotice(null)
   }, [])
 
-  /** 한 장을 올리고 결과를 돌려준다. 화면을 떠나 취소됐으면 null */
+  /** 묶음·재시도·수동 선택 모두 순차 처리하여 정산 응답 순서를 유지한다. */
   const uploadOne = useCallback(
     async (item: UploadItem, signal: AbortSignal, source: 'batch' | 'single', regionCode = item.regionCode): Promise<UploadOutcome | null> => {
-      if (groupId === null || signal.aborted) return null
+      if (groupId === null || signal.aborted || pendingItemIds.current.has(item.id)) return null
+      pendingItemIds.current.add(item.id)
+      // 대기 중인 사진도 버튼을 잠가 같은 사진이 여러 번 예약되지 않게 한다.
       patch(item.id, { status: 'uploading', message: undefined, regionCode })
-      let outcome: UploadOutcome
-      try {
-        const result = await uploadPhoto({ groupId, file: item.file, regionCode }, signal)
-        if (signal.aborted) return null
-        patch(item.id, { status: 'done', result })
-        outcome = { ok: true, item, result }
-      } catch (error) {
-        if (signal.aborted) return null
-        const state = toFailedState(error)
-        patch(item.id, state)
-        outcome = { ok: false, item, state }
-      }
-      callbacksRef.current.onItemFinished?.(outcome, source)
-      return outcome
+      const task = uploadQueueRef.current.then(async (): Promise<UploadOutcome | null> => {
+        try {
+          if (signal.aborted) return null
+          let outcome: UploadOutcome
+          try {
+            const result = await uploadPhoto({ groupId, file: item.file, regionCode }, signal)
+            if (signal.aborted) return null
+            patch(item.id, { status: 'done', result })
+            outcome = { ok: true, item, result }
+          } catch (error) {
+            if (signal.aborted) return null
+            const state = toFailedState(error)
+            patch(item.id, state)
+            outcome = { ok: false, item, state }
+          }
+          callbacksRef.current.onItemFinished?.(outcome, source)
+          return outcome
+        } finally {
+          pendingItemIds.current.delete(item.id)
+        }
+      })
+      // 요청 실패가 다음 사진의 실행을 막지 않도록 대기열은 항상 이어 간다.
+      uploadQueueRef.current = task.then(() => undefined, () => undefined)
+      return task
     },
     [groupId, patch],
   )
@@ -174,6 +188,8 @@ export function usePhotoUpload(groupId: number | null, callbacks: PhotoUploadCal
   const reset = useCallback(() => {
     requestsRef.current?.abort()
     requestsRef.current = new AbortController()
+    uploadQueueRef.current = Promise.resolve()
+    pendingItemIds.current.clear()
     itemsRef.current.forEach((item) => URL.revokeObjectURL(item.previewUrl))
     setItems([])
     setNotice(null)
