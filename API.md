@@ -43,7 +43,7 @@
 | 409 | 중복·충돌 | `LOGIN_ID_TAKEN`, `ALREADY_MEMBER`, `GROUP_FULL`, `DUPLICATE_PHOTO` |
 | 413 | 파일이 너무 큼 | `FILE_TOO_LARGE` |
 | 415 | 지원하지 않는 형식 | `UNSUPPORTED_FORMAT` |
-| 422 | 처리할 수 없는 내용 | `REGION_REQUIRED`, `UNKNOWN_REGION` |
+| 422 | 처리할 수 없는 내용 | `REGION_REQUIRED`, `UNKNOWN_REGION`, `OUT_OF_SUPPORTED_AREA` |
 | 503 | 그룹 파일 정리 재시도 필요 | `GROUP_DELETE_INCOMPLETE` |
 
 ---
@@ -133,7 +133,8 @@
     { "userId": 1, "nickname": "승민", "role": "owner" },
     { "userId": 2, "nickname": "희재", "role": "member" }
   ],
-  "visitedRegionCount": 3
+  "visitedRegionCount": 3,
+  "walletBalance": 110
 }
 ```
 - `myRole`, `role`: `owner`(그룹장) / `member`
@@ -141,7 +142,7 @@
 - 초대 코드: **6자리 영문 대문자·숫자** (헷갈리는 `0 O 1 I` 제외), 유효 기간 없음
 - 그룹 최대 인원: **6명**
 - `visitedRegionCount`: 그룹이 한 번이라도 방문한 동네 수
-- 추가 예정: `walletBalance`(지갑 기능, 3주차). 추가 전까지 응답에 없음
+- `walletBalance`: 그룹 공동 지갑 잔액
 
 ### ★ 🔒 `POST /api/groups`
 그룹 생성 (만든 사람이 그룹장)
@@ -266,7 +267,7 @@ MapLibre에서 쓰는 수원시 행정동 경계입니다. 응답은 `applicatio
 | `file` | O | JPEG 파일 |
 | `regionCode` | △ | 현재 동네를 자동으로 정할 수 없을 때 직접 고른 동네. GPS로 동네가 하나로 판정되면 무시 |
 
-**후속 변경** — 수원 밖으로 판정된 유효 GPS는 `regionCode`가 있어도 `422 OUT_OF_SUPPORTED_AREA`를 반환한다. GPS 없음·경계 후보 중복은 수동 기록을 유지한다. 코드·Mock·테스트를 같은 기능 PR에서 전환한다. [MVP 개발 명세](./docs/MVP-IMPLEMENTATION.md#3-사진지도)
+**수원 밖 사진** — 수원 밖으로 판정된 유효 GPS는 `regionCode`가 있어도 `422 OUT_OF_SUPPORTED_AREA`를 반환하고 저장·방문·보상을 하지 않는다. GPS 없음·경계 후보 중복은 수동 기록을 유지한다. [MVP 개발 명세](./docs/MVP-IMPLEMENTATION.md#3-사진지도)
 
 **처리 순서 (서버)**
 1. 그룹 멤버 확인 → JPEG·용량 확인
@@ -292,7 +293,8 @@ MapLibre에서 쓰는 수원시 행정동 경계입니다. 응답은 `applicatio
     "visitDate": "2026-11-14",
     "rewardEligible": true,
     "isNewVisit": true
-  }
+  },
+  "settlement": { "reward": 100, "tollPaid": 0, "balance": 110 }
 }
 ```
 - `locationSource`: `exif`(사진 GPS로 판정) / `manual`(직접 선택)
@@ -301,7 +303,6 @@ MapLibre에서 쓰는 수원시 행정동 경계입니다. 응답은 `applicatio
 | 값 | 뜻 |
 | --- | --- |
 | `no_gps` | 사진에 위치 정보가 없음 (직접 고른 동네로 기록) |
-| `out_of_area` | 위치가 지원 지역(수원시) 밖 |
 | `ambiguous_location` | 동네 경계선 위라 동네를 하나로 정하지 못함 |
 | `no_taken_at` | 촬영 시각이 없음 |
 | `future_date` | 촬영 시각이 서버 접수 시각보다 10분 넘게 미래 |
@@ -312,7 +313,7 @@ MapLibre에서 쓰는 수원시 행정동 경계입니다. 응답은 `applicatio
 - 같은 (그룹, 날짜, 동네)에 이미 방문이 있으면 그 방문에 사진만 추가 (`isNewVisit: false`)
 - 보상 대상이 아닌 방문(수동 등)에 보상 대상 사진이 추가되면 그때 **한 번만** `rewardEligible: true`로 바뀜
 - GPS 좌표는 응답으로 돌려주지 않음
-- 코인 지급 결과는 3주차(지갑·보상)에서 응답에 추가 예정
+- `settlement`: 이번 업로드의 코인 정산. `reward`는 첫 방문 100 / 다른 날 재방문 10 / 그 외 0, `tollPaid`는 다른 그룹 랜드마크에서 낸 통행료(없으면 0), `balance`는 정산 뒤 잔액 (지갑·땅따먹기 절 참고)
 
 **Errors**
 
@@ -321,7 +322,8 @@ MapLibre에서 쓰는 수원시 행정동 경계입니다. 응답은 `applicatio
 | 그룹 멤버 아님 | `403 NOT_GROUP_MEMBER` |
 | JPEG 아님 | `415 UNSUPPORTED_FORMAT` |
 | 15 MiB 초과 (`MAX_UPLOAD_MB`) | `413 FILE_TOO_LARGE` |
-| GPS로 동네를 못 정했는데 `regionCode`도 없음 | `422 REGION_REQUIRED` |
+| 유효한 GPS가 수원시 밖 (`regionCode`가 있어도 거절, 저장 안 함) | `422 OUT_OF_SUPPORTED_AREA` |
+| GPS 없음·경계선 위인데 `regionCode`도 없음 | `422 REGION_REQUIRED` |
 | `regionCode`가 지원하는 동네가 아님 | `422 UNKNOWN_REGION` |
 | 같은 그룹에 같은 사진 재업로드 | `409 DUPLICATE_PHOTO` |
 
@@ -376,6 +378,85 @@ MapLibre에서 쓰는 수원시 행정동 경계입니다. 응답은 `applicatio
 - **Errors**: `403 NOT_GROUP_MEMBER`, `404 NOT_FOUND`(그룹 또는 동네 없음)
 
 ---
+
+## 지갑 ✅
+
+### 🔒 `GET /api/groups/{groupId}/wallet?cursor=&limit=`
+그룹 공동 지갑 잔액과 거래 내역 (최신순)
+
+**Response 200**
+```json
+{
+  "balance": 110,
+  "transactions": [
+    { "id": 2, "type": "revisit", "amount": 10, "regionCode": "4111156000", "createdAt": "2026-11-28T23:40:00+09:00" },
+    { "id": 1, "type": "first_visit", "amount": 100, "regionCode": "4111156000", "createdAt": "2026-11-27T15:20:00+09:00" }
+  ],
+  "nextCursor": null
+}
+```
+- `type`: `first_visit` / `revisit` / `purchase` / `upgrade` / `toll_paid` / `toll_received`
+- `amount`: 들어오면 양수, 나가면 음수
+- 페이지: `limit` 기본 20, 최대 50. 다음 페이지는 `cursor=nextCursor`, 마지막은 `nextCursor: null`
+- **Errors**: `400 VALIDATION_ERROR`(잘못된 cursor·limit), `403 NOT_GROUP_MEMBER`, `404 NOT_FOUND`
+
+### 보상 규칙
+- 지갑은 0에서 시작 (그룹 생성 시 자동 생성)
+- 같은 그룹·동네에서 처음 보상 대상이 된 방문 **+100**, 이후 다른 날의 보상 대상 방문 **+10**
+- 방문이 보상 대상이 되는 순간 **한 번만** 정산 (수동 방문에 유효 사진이 추가될 때 포함). 같은 방문에 사진을 더 올리면 0
+- 잔액 변경과 거래 기록은 사진 저장과 같은 트랜잭션. 방문당 보상 1회는 원장 키(`reward:visit:{visitId}`) UNIQUE로 보장
+- 마이그레이션 `0004_wallets`가 기존 보상 대상 방문을 그룹·동네별 `eligible_at` 순으로 한 번 정산 (재실행해도 추가 지급 없음, 통행료 소급 없음)
+
+## 땅따먹기 ✅
+
+### 🔒 `GET /api/game/properties?groupId=`
+모든 그룹의 동네 소유권 (지도의 건물·랜드마크 아이콘은 전역 소유자를 표시). `groupId` 그룹의 멤버여야 조회 가능.
+```json
+{
+  "properties": [
+    { "regionCode": "4111156000", "ownerGroupId": 10, "ownerGroupName": "우발적", "level": "landmark" }
+  ]
+}
+```
+
+### 🔒 `POST /api/game/buildings/purchase` → 201
+### 🔒 `POST /api/game/buildings/upgrade` → 200
+**Request** (선택 헤더 `Idempotency-Key: <UUID>`)
+```json
+{ "groupId": 10, "regionCode": "4111156000" }
+```
+**Response**
+```json
+{
+  "property": { "regionCode": "4111156000", "ownerGroupId": 10, "ownerGroupName": "우발적", "level": "building" },
+  "walletBalance": 20,
+  "transactionId": 15
+}
+```
+- 구매: **그룹장**만, 그 동네에 **보상 대상 방문**이 있어야 함, **100코인**. 동네당 소유 그룹 하나
+- 업그레이드: 소유 그룹의 **그룹장**만, 건물 → 랜드마크 한 번, **80코인**
+- `Idempotency-Key`: 같은 키·같은 본문이면 처음 응답을 그대로 다시 줌(코인은 한 번만 차감). 같은 키에 다른 본문이면 409
+
+| 상황 | 응답 |
+| --- | --- |
+| 그룹장이 아님 | `403 NOT_GROUP_OWNER` |
+| 그룹 멤버가 아님 | `403 NOT_GROUP_MEMBER` |
+| 지원하지 않는 동네 | `422 UNKNOWN_REGION` |
+| 보상 대상 방문 없음 | `422 VISIT_REQUIRED` |
+| 이미 주인이 있음 (구매) | `409 REGION_ALREADY_OWNED` |
+| 우리 건물이 아님 / 이미 랜드마크 (업그레이드) | `409 BUILDING_NOT_OWNED` / `409 ALREADY_LANDMARK` |
+| 코인 부족 | `409 INSUFFICIENT_COINS` |
+| 같은 키에 다른 본문 | `409 IDEMPOTENCY_CONFLICT` |
+| 키가 UUID가 아님 | `400 VALIDATION_ERROR` |
+
+### 통행료
+- 게임 쓰기는 공통 PostgreSQL 트랜잭션 advisory lock을 먼저 획득한 뒤 그룹·소유권·지갑을
+  잠근다. 업로드·구매·업그레이드와 그룹 삭제·탈퇴가 같은 잠금을 사용하며, 커밋·롤백 시
+  해제한다. 단일 게임판 MVP에서는 서로 다른 그룹의 쓰기도 순차 처리하고 조회는 병렬로 처리한다.
+- 다른 그룹의 **랜드마크** 동네에서 방문이 보상 대상이 될 때, 방금 받은 보상을 포함한 잔액에서 `min(잔액, 30)`을 소유 그룹으로 옮김
+- 자기 땅·일반 건물·수동 방문·같은 방문 재등록은 0. 지난 방문에는 소급하지 않음
+- 원장에 `toll_paid`(−)·`toll_received`(+) 두 줄이 같은 `transfer_id`로 남음
+- 소유 그룹이 삭제되면 그 동네는 주인 없음으로 돌아감
 
 ## 후속 계약
 

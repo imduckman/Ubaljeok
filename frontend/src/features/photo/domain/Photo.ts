@@ -1,4 +1,5 @@
 /** 사진 업로드 규칙과 서버 응답 모양. 기준 문서: API.md `POST /api/photos`, docs/UI-STATES.md 3장 */
+import type { Settlement } from '../../wallet/domain/Wallet'
 
 export const MAX_PHOTOS_PER_UPLOAD = 10
 export const MAX_UPLOAD_MB = 15
@@ -34,6 +35,8 @@ export interface PhotoVisit {
 export interface UploadPhotoResponse {
   photo: UploadedPhoto
   visit: PhotoVisit
+  /** 코인 정산 결과. 정산 기능이 들어오기 전에는 없을 수 있다 (MVP 4장) */
+  settlement?: Settlement
 }
 
 export interface UploadPhotoRequest {

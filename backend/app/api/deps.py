@@ -12,6 +12,7 @@ from app.core.db import get_db
 from app.core.errors import AppError
 from app.core.security import hash_token
 from app.models import Group, GroupMember, User, UserSession
+from app.services.game_lock import lock_game_write
 
 DbSession = Annotated[Session, Depends(get_db)]
 
@@ -39,6 +40,8 @@ def ensure_group_member(
     db: Session, group_id: int, user_id: int, *, for_update: bool = False
 ) -> GroupMember:
     """요청자가 그룹 멤버인지 확인한다. 그룹이 없으면 404, 멤버가 아니면 403."""
+    if for_update:
+        lock_game_write(db)
     query = select(Group).where(Group.id == group_id)
     if for_update:
         query = query.with_for_update()
