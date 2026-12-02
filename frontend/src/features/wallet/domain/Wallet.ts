@@ -74,11 +74,16 @@ export function buildReceipt(transactions: WalletTransaction[], currentBalance: 
   return days
 }
 
-/** "2026-11-28T23:10:00+09:00" → "11월 28일" (사용자 기기 시간 기준) */
+/** 기기 시간대와 관계없이 API 계약의 KST 날짜로 묶는다. */
 export function formatTransactionDate(createdAt: string): string {
   const date = new Date(createdAt)
   if (Number.isNaN(date.getTime())) return ''
-  return `${date.getMonth() + 1}월 ${date.getDate()}일`
+  const parts = new Intl.DateTimeFormat('ko-KR', {
+    timeZone: 'Asia/Seoul', month: 'numeric', day: 'numeric',
+  }).formatToParts(date)
+  const month = parts.find((part) => part.type === 'month')!.value
+  const day = parts.find((part) => part.type === 'day')!.value
+  return `${month}월 ${day}일`
 }
 
 /** 100 → "+100", -30 → "−30", 0 → "0" */

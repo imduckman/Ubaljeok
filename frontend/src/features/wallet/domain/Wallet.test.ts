@@ -43,7 +43,9 @@ describe('영수증', () => {
   })
 
   it('날짜를 "11월 28일"로 보여주고, 잘못된 값은 비운다', () => {
-    expect(formatTransactionDate('2026-11-28T12:00:00+09:00')).toMatch(/^11월 2[78]일$/)
+    expect(formatTransactionDate('2026-11-28T12:00:00+09:00')).toBe('11월 28일')
+    expect(formatTransactionDate('2026-12-02T00:30:00+09:00')).toBe('12월 2일')
+    expect(formatTransactionDate('2026-12-01T15:30:00Z')).toBe('12월 2일')
     expect(formatTransactionDate('없음')).toBe('')
   })
 

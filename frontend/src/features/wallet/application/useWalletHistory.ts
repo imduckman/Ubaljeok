@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useState } from 'react'
-import { getWallet } from '../../../api/endpoints/wallet'
+import { useWalletContext } from './useWallet'
 import { listRegions } from '../../../api/endpoints/regions'
 import type { WalletTransaction } from '../domain/Wallet'
 
@@ -26,6 +26,7 @@ function loadRegionNames(): Promise<Map<string, string>> {
  * 동네 코드는 이름으로 바꿔 보여주고, 이름을 못 찾으면 비워 둔다.
  */
 export function useWalletHistory(groupId: number, isOpen: boolean) {
+  const { loadWallet } = useWalletContext()
   const [state, setState] = useState<WalletHistoryState>({ status: 'idle' })
   const [regionNames, setRegionNames] = useState<Map<string, string>>(new Map())
   const [attempt, setAttempt] = useState(0)
@@ -33,10 +34,23 @@ export function useWalletHistory(groupId: number, isOpen: boolean) {
   useEffect(() => {
     if (!isOpen) return
     let isCurrent = true
-    setState({ status: 'loading' })
-    Promise.all([getWallet(groupId), loadRegionNames()])
-      .then(([wallet, names]) => {
+    // 같은 응답을 공통 잔액에도 반영한다. 새 정산에 밀린 조회는 다시 요청한다.
+    const loadCurrentWallet = async () => {
+      let result = await loadWallet(groupId)
+      while (isCurrent && result.status === 'superseded') result = await loadWallet(groupId)
+      return result
+    }
+    // 이름 조회가 느려도 그동안 바뀐 잔액을 과거 영수증과 조합하지 않도록 지갑은 마지막에 읽는다.
+    loadRegionNames()
+      .then(async (names) => {
         if (!isCurrent) return
+        const result = await loadCurrentWallet()
+        if (!isCurrent) return
+        if (result.status !== 'ready') {
+          setState({ status: 'error' })
+          return
+        }
+        const { wallet } = result
         setRegionNames(names)
         setState({ status: 'ready', transactions: wallet.transactions ?? [], balance: wallet.balance, hasMore: Boolean(wallet.nextCursor) })
       })
@@ -46,9 +60,12 @@ export function useWalletHistory(groupId: number, isOpen: boolean) {
     return () => {
       isCurrent = false
     }
-  }, [groupId, isOpen, attempt])
+  }, [groupId, isOpen, attempt, loadWallet])
 
-  const retry = useCallback(() => setAttempt((value) => value + 1), [])
+  const retry = useCallback(() => {
+    setState({ status: 'loading' })
+    setAttempt((value) => value + 1)
+  }, [])
   const regionNameOf = useCallback((regionCode: string | null) => (regionCode ? regionNames.get(regionCode) ?? '' : ''), [regionNames])
 
   return { state, retry, regionNameOf }
