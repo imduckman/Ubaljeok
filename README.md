@@ -97,6 +97,11 @@ pytest
 ```
 
 ## 문서
+- DB·미디어 공동 백업·복원: [`docs/BACKUP-RESTORE.md`](./docs/BACKUP-RESTORE.md)
+- HTTPS 배포 준비: [`docs/DEPLOYMENT.md`](./docs/DEPLOYMENT.md)
+- 실제 API E2E: [`docs/E2E.md`](./docs/E2E.md)
+- 재시작·장애 복구 검사: [`docs/RECOVERY-CHECK.md`](./docs/RECOVERY-CHECK.md)
+- 발표용 검증 기록: [`docs/INFRA-VALIDATION.md`](./docs/INFRA-VALIDATION.md)
 - 협업 규칙: [`RULES.md`](./RULES.md)
 - 팀원·AI 작업 가이드: [`Guide.md`](./Guide.md)
 - 현재 API 계약: [`API.md`](./API.md)
