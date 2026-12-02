@@ -1,0 +1,60 @@
+name: Test API
+
+# 실제 PostgreSQL + PostGIS에서 마이그레이션, 행정동 적재, 동네 판정,
+# 동시 업로드·구매·통행료 정산(AT-03), 시연 초기화를 검증한다.
+# 빠른 단위 테스트(SQLite)는 ci.yml의 backend 잡이 맡는다.
+
+on:
+  pull_request:
+  push:
+    branches: [develop, main]
+
+permissions:
+  contents: read
+
+jobs:
+  postgis:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    services:
+      db:
+        image: postgis/postgis:16-3.5
+        env:
+          POSTGRES_DB: ubaljeok
+          POSTGRES_USER: ubaljeok
+          POSTGRES_PASSWORD: ubaljeok
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U ubaljeok -d ubaljeok"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 20
+    env:
+      DATABASE_URL: postgresql+psycopg://ubaljeok:ubaljeok@localhost:5432/ubaljeok
+      POSTGRES_TESTS: "1"
+    defaults:
+      run:
+        working-directory: backend
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - run: pip install -r requirements-dev.txt
+      - name: Migrate and load regions
+        run: |
+          alembic upgrade head
+          python -m app.scripts.load_regions
+      - name: Migrations can be rolled back and reapplied
+        run: |
+          alembic downgrade base
+          alembic upgrade head
+          python -m app.scripts.load_regions
+      - name: PostGIS and concurrency tests
+        run: pytest tests/postgres -v --junitxml=test-api-report.xml
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: test-api-report
+          path: backend/test-api-report.xml
