@@ -208,8 +208,10 @@ def test_concurrent_tolls_stay_balanced(user_client: ClientFactory) -> None:
 
 
 def test_demo_reset_seeds_expected_state() -> None:
-    with get_sessionmaker()() as db:
+    with get_sessionmaker().begin() as db:
         groups = seed(db)
+    # seed는 호출자가 커밋한다. 새 연결에서도 보이는 실제 저장 결과를 검증한다.
+    with get_sessionmaker()() as db:
         balances = {
             name: db.scalar(select(Wallet.balance).where(Wallet.group_id == gid))
             for name, gid in groups.items()

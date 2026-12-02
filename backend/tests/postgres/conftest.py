@@ -31,11 +31,14 @@ HAENGGUNG = "4111574000"
 
 @pytest.fixture(autouse=True)
 def clean_db(tmp_path: Path) -> Iterator[None]:
-    with get_sessionmaker()() as db:
-        wipe(db, tmp_path)
+    # 다른 연결의 API 요청이 비워진 DB를 보도록 여기서 트랜잭션을 완료한다.
+    with get_sessionmaker().begin() as db:
+        wipe(db)
     app.dependency_overrides[get_media_root] = lambda: tmp_path
-    yield
-    app.dependency_overrides.clear()
+    try:
+        yield
+    finally:
+        app.dependency_overrides.clear()
 
 
 @pytest.fixture()
