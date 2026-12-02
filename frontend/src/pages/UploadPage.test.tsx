@@ -26,7 +26,7 @@ function renderPage() {
     balances: {},
     loadStates: {},
     recentChanges: {},
-    loadWallet: async () => {},
+    loadWallet: async () => ({ status: 'ready' as const, wallet: { balance: 0, transactions: [], nextCursor: null } }),
     announceSettlement,
     applyBalance: vi.fn(),
   }
