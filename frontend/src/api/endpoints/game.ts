@@ -1,6 +1,5 @@
 import { request, USE_MOCK_API } from '../client'
 import { mockServer } from '../mock/mockServer'
-import { ApiError } from '../../shared/types/api'
 import type { Property, PropertyChangeResult } from '../../features/game/domain/Property'
 
 /** 소유 정보를 바꾼 뒤 지도·동네 카드가 다시 불러오도록 알리는 이벤트 이름 */
@@ -12,7 +11,7 @@ const cache = new Map<number, { at: number; promise: Promise<Property[]> }>()
 
 /**
  * 모든 그룹이 함께 쓰는 지도판의 소유 정보 (MVP-IMPLEMENTATION.md 4장 `GET /api/game/properties`).
- * 서버에 아직 API가 없으면(404) 주인 없는 지도판으로 본다.
+ * 조회 실패는 빈 소유권 목록으로 바꾸지 않고 화면에 전달한다.
  */
 export function listProperties(groupId: number): Promise<Property[]> {
   const cached = cache.get(groupId)
@@ -20,21 +19,18 @@ export function listProperties(groupId: number): Promise<Property[]> {
 
   const promise = (async () => {
     if (USE_MOCK_API) return mockServer.listProperties(groupId)
-    try {
-      const { properties } = await request<{ properties: Property[] }>(`/game/properties?groupId=${groupId}`)
-      return properties
-    } catch (error) {
-      if (error instanceof ApiError && (error.status === 404 || error.status === 405)) return []
-      throw error
-    }
+    const { properties } = await request<{ properties: Property[] }>(`/game/properties?groupId=${groupId}`)
+    return properties
   })()
   cache.set(groupId, { at: Date.now(), promise })
-  promise.catch(() => cache.delete(groupId))
+  promise.catch(() => {
+    if (cache.get(groupId)?.promise === promise) cache.delete(groupId)
+  })
   return promise
 }
 
 /** 구매·업그레이드 뒤: 캐시를 비우고 지도와 동네 카드에 알린다. */
-function notifyChanged(groupId: number) {
+export function invalidateProperties(groupId: number) {
   cache.clear()
   window.dispatchEvent(new CustomEvent(PROPERTIES_CHANGED_EVENT, { detail: { groupId } }))
 }
@@ -48,7 +44,7 @@ export async function purchaseBuilding(groupId: number, regionCode: string, idem
         body: JSON.stringify({ groupId, regionCode }),
         headers: { 'Idempotency-Key': idempotencyKey },
       })
-  notifyChanged(groupId)
+  invalidateProperties(groupId)
   return result
 }
 
@@ -61,6 +57,6 @@ export async function upgradeBuilding(groupId: number, regionCode: string, idemp
         body: JSON.stringify({ groupId, regionCode }),
         headers: { 'Idempotency-Key': idempotencyKey },
       })
-  notifyChanged(groupId)
+  invalidateProperties(groupId)
   return result
 }

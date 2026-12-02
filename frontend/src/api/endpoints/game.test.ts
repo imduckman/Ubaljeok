@@ -20,9 +20,9 @@ it('reads the shared property board for a group', async () => {
   expect(http).toHaveBeenCalledWith('/game/properties?groupId=201')
 })
 
-it('treats a missing properties API as an empty board', async () => {
+it('propagates a missing properties API instead of claiming the board is unowned', async () => {
   http.mockRejectedValueOnce(new ApiError(404, 'NOT_FOUND', '없음'))
-  await expect(listProperties(202)).resolves.toEqual([])
+  await expect(listProperties(202)).rejects.toMatchObject({ status: 404 })
 })
 
 it('sends purchase and upgrade with an idempotency key', async () => {
