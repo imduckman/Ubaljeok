@@ -2,8 +2,8 @@
 
 행정동 경계(regions)와 마이그레이션 기록은 남긴다. 되돌릴 수 없으니 개발·시연 DB에서만 쓴다.
 
-실행 (마이그레이션·경계 적재 다음에):
-    docker compose exec api python -m app.scripts.demo_reset --yes
+실행 (마이그레이션·경계 적재 다음, API·worker 중지 상태에서):
+    docker compose run --rm --no-deps api python -m app.scripts.demo_reset --yes
 
 만드는 데이터 (비밀번호는 모두 demo1234)
 - 우발적: demo1(그룹장), demo2, demo3
@@ -14,6 +14,7 @@
 
 import argparse
 import shutil
+import sys
 import uuid
 from datetime import UTC, date, datetime, timedelta
 from pathlib import Path
@@ -25,6 +26,7 @@ from app.core.config import settings
 from app.core.db import get_sessionmaker
 from app.core.security import hash_password, new_invite_code
 from app.models import CoinTransaction, Group, GroupMember, Property, Region, User, Visit
+from app.services.game_lock import lock_game_write
 from app.services.photo_processing import KST
 from app.services.wallet import lock_wallet, settle_visit_reward
 
@@ -86,12 +88,9 @@ _TABLES = (
 )
 
 
-def wipe(db: Session, media_root: Path) -> None:
+def wipe(db: Session) -> None:
+    """호출자의 트랜잭션 안에서만 지운다. 시드 생성 실패 시 함께 롤백된다."""
     db.execute(text(f"TRUNCATE {', '.join(_TABLES)} RESTART IDENTITY CASCADE"))
-    db.commit()
-    photos_dir = media_root / "photos"
-    if photos_dir.exists():
-        shutil.rmtree(photos_dir)
 
 
 def _region(db: Session, name: str) -> Region:
@@ -174,7 +173,47 @@ def seed(db: Session) -> dict[str, int]:
     for group_name, region_name, days_ago in VISITS_AFTER_PURCHASE:
         _visit(db, groups[group_name], _region(db, region_name), days_ago)
 
-    db.commit()
+    return groups
+
+
+def reset_demo(db: Session, media_root: Path) -> dict[str, int]:
+    """사전 검사 → 사진 보관 → DB 교체 → 성공 후 파일 정리. 실패하면 DB·사진을 복원한다."""
+    root = media_root.resolve()
+    photos = root / "photos"
+    backup: Path | None = None
+    try:
+        with db.begin():
+            # 초기화 명령끼리도 직렬화한다. API·worker는 실행 전에 중지해야 한다.
+            lock_game_write(db)
+            names = {
+                name
+                for _, name, _ in VISITS_BEFORE_PURCHASE + PROPERTIES + VISITS_AFTER_PURCHASE
+            }
+            for name in sorted(names):
+                _region(db, name)
+            if photos.is_symlink():
+                raise SystemExit("사진 폴더가 심볼릭 링크예요. 실제 저장 위치를 확인하세요.")
+            if photos.exists():
+                target = root / f".demo-reset-{uuid.uuid4().hex}"
+                photos.rename(target)
+                backup = target
+            wipe(db)
+            groups = seed(db)
+    except BaseException:
+        # seed의 SystemExit와 커밋 실패도 복원 대상이다.
+        if backup is not None:
+            try:
+                backup.rename(photos)
+            except OSError as error:
+                raise RuntimeError(f"사진 폴더 복원에 실패했어요. 보관 위치: {backup}") from error
+        raise
+
+    if backup is not None:
+        try:
+            shutil.rmtree(backup)
+        except OSError:
+            # DB는 이미 정상 교체됐다. 파일은 남겨 수동 정리가 가능하게 한다.
+            print(f"DB 초기화는 완료됐지만 이전 사진 정리가 필요해요: {backup}", file=sys.stderr)
     return groups
 
 
@@ -188,8 +227,7 @@ def main() -> None:
         )
 
     with get_sessionmaker()() as db:
-        wipe(db, Path(settings.media_root))
-        groups = seed(db)
+        groups = reset_demo(db, Path(settings.media_root))
         for name, group_id in groups.items():
             balance = db.scalar(
                 text("SELECT balance FROM wallets WHERE group_id = :g"), {"g": group_id}
