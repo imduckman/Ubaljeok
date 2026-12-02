@@ -100,3 +100,10 @@ export const mockVisitServer = {
     return { region: { regionCode, name }, visitCount: regionVisits.length, visits: regionVisits }
   },
 }
+
+/** 브라우저 미리보기에서 같은 그룹이 올린 사진만 선택 목록으로 제공한다. */
+export function getMockDiaryPhotos(groupId: number) {
+  return [...visits.values()].filter(visit => visit.groupId === groupId).flatMap(visit =>
+    visit.photos.map(photo => ({ ...photo, visitDate: visit.visitDate, regionCode: visit.regionCode, regionName: '방문한 동네' })),
+  )
+}

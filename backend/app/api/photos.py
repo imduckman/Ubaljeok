@@ -194,6 +194,21 @@ def upload_photo(
     )
 
 
+@router.get("")
+def list_photos(groupId: int, user: CurrentUser, db: DbSession, cursor: int | None = None, limit: int = 20):
+    ensure_group_member(db, groupId, user.id)
+    if not 1 <= limit <= 50 or (cursor is not None and cursor <= 0):
+        raise AppError(400, "VALIDATION_ERROR", "페이지 범위를 확인해 주세요.")
+    query = select(Photo).where(Photo.group_id == groupId)
+    if cursor:
+        query = query.where(Photo.id < cursor)
+    rows = list(db.scalars(query.order_by(Photo.id.desc()).limit(limit + 1)))
+    return {"photos": [{"id": p.id, "takenAt": p.taken_at, "visitDate": p.visit.visit_date,
+                        "regionCode": p.visit.region.region_code, "regionName": p.visit.region.name,
+                        "fileUrl": f"/api/photos/{p.id}/file"} for p in rows[:limit]],
+            "nextCursor": rows[limit-1].id if len(rows) > limit else None}
+
+
 @router.get("/{photo_id}/file", response_class=FileResponse)
 def download_photo(
     photo_id: int, user: CurrentUser, db: DbSession, media_root: MediaRoot
