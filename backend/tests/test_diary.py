@@ -41,6 +41,48 @@ def with_db(fn):
     try: return fn(db)
     finally: gen.close()
 
+
+def test_delete_rechecks_status_after_group_lock(diary, monkeypatch):
+    from sqlalchemy import update
+    import app.api.diary as api
+    client, group, ids, _ = diary
+    job_id = create(client, body(group, ids)).json()['job']['id']
+    def fail(db):
+        job = db.get(VideoJob, job_id)
+        job.status, job.error_code = 'failed', 'EDIT_FAILED'
+        db.commit()
+    with_db(fail)
+    original = api.ensure_group_member
+    def status_changed_while_waiting(db, group_id, user_id, *, for_update=False):
+        if for_update:
+            # DB만 바꿔 identity map에는 잠금 전 failed 상태를 남긴다.
+            db.execute(update(VideoJob).where(VideoJob.id == job_id)
+                       .values(status='generating', error_code=None)
+                       .execution_options(synchronize_session=False))
+        return original(db, group_id, user_id, for_update=for_update)
+    monkeypatch.setattr(api, 'ensure_group_member', status_changed_while_waiting)
+    response = client.delete(f'/diary/jobs/{job_id}')
+    assert response.status_code == 409
+    assert response.json()['error']['code'] == 'VIDEO_JOB_ACTIVE'
+    assert client.get(f'/diary/jobs/{job_id}').status_code == 200
+
+
+def test_resume_handles_job_deleted_before_group_lock(diary, monkeypatch):
+    from sqlalchemy import delete
+    import app.api.diary as api
+    client, group, ids, _ = diary
+    job_id = create(client, body(group, ids)).json()['job']['id']
+    original = api.ensure_group_member
+    def deleted_while_waiting(db, group_id, user_id, *, for_update=False):
+        if for_update:
+            db.execute(delete(VideoJob).where(VideoJob.id == job_id)
+                       .execution_options(synchronize_session=False))
+        return original(db, group_id, user_id, for_update=for_update)
+    monkeypatch.setattr(api, 'ensure_group_member', deleted_while_waiting)
+    response = client.post(f'/diary/jobs/{job_id}/resume')
+    assert response.status_code == 404
+    assert response.json()['error']['code'] == 'NOT_FOUND'
+
 def test_idempotency_and_active_guard(diary):
     client, group, ids, queued = diary
     key = str(uuid4())

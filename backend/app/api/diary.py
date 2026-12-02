@@ -43,6 +43,13 @@ def _job(db, job_id, user_id, *, lock=False):
     if job is None:
         raise AppError(404, "NOT_FOUND", "영상을 찾을 수 없어요.")
     ensure_group_member(db, job.group_id, user_id, for_update=lock)
+    if lock:
+        # 그룹 잠금을 기다리는 동안 상태가 바뀌거나 작업이 삭제될 수 있다.
+        # identity map의 이전 상태를 버리고 최신 행을 잠근 뒤 검사한다.
+        job = db.scalar(select(VideoJob).where(VideoJob.id == job_id)
+                        .with_for_update().execution_options(populate_existing=True))
+        if job is None:
+            raise AppError(404, "NOT_FOUND", "영상을 찾을 수 없어요.")
     return job
 
 
