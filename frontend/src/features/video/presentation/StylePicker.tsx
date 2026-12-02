@@ -6,7 +6,7 @@ interface StylePickerProps {
   onChange: (style: DiaryStyle) => void
 }
 
-/** 영화처럼 / 애니처럼 / 자연스럽게 / 웃기게 중 하나 */
+/** 드라마처럼 / 애니처럼 / 영화처럼 / 웃기게 중 하나 */
 export function StylePicker({ value, onChange }: StylePickerProps) {
   return (
     <div className={styles.styleGrid} role="radiogroup" aria-label="영상 스타일">

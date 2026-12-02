@@ -245,3 +245,12 @@
     opacity: 0;
   }
 }
+
+.resultTitle {
+  margin: 0;
+  font-size: 22px;
+  font-weight: 800;
+  line-height: 1.35;
+  color: var(--ink);
+  word-break: keep-all;
+}

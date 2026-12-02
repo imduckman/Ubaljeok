@@ -1,11 +1,6 @@
 import { MUSIC_OPTIONS, type DiaryMusic } from '../domain/Video'
 import styles from './Video.module.css'
 
-const DESCRIPTIONS: Record<DiaryMusic, string> = {
-  off: '사진과 자막만 담아요',
-  default: '잔잔한 배경 음악을 깔아요',
-}
-
 interface MusicPickerProps {
   value: DiaryMusic
   onChange: (music: DiaryMusic) => void
@@ -27,7 +22,7 @@ export function MusicPicker({ value, onChange }: MusicPickerProps) {
             onClick={() => onChange(option.value)}
           >
             <span className={styles.styleLabel}>{option.label}</span>
-            <span className={styles.styleDescription}>{DESCRIPTIONS[option.value]}</span>
+            <span className={styles.styleDescription}>{option.description}</span>
           </button>
         )
       })}

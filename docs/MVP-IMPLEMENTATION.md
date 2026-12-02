@@ -65,16 +65,16 @@
 
 ## 5. AI 영상 일기
 
-- 같은 그룹의 저장 사진 3–5장을 중복 없이 고른다. 순서와 대표 사진 1장을 저장한다. 스타일은 `cinematic/animation/natural/funny`. 촬영일은 달라도 된다. 선택 입력은 trim 후 프롬프트 0–200자, 자막 0–80자, 음악 `off/default`이며 기본은 `off`다.
+- 같은 그룹의 저장 사진 3–5장을 중복 없이 고른다. 순서와 대표 사진 1장을 저장한다. 스타일은 `drama/animation/cinematic/funny` (기존 `natural`도 호환). 촬영일은 달라도 된다. 선택 입력은 trim 후 프롬프트 0–200자, 자막 0–80자, 음악 `off/default`이며 기본은 `off`다.
 - `GET /api/photos?groupId=…` → `{photos:[{id,takenAt,visitDate,regionCode,regionName,fileUrl}],nextCursor}`. 삭제된 사진은 제외한다.
 - `POST /api/diary/jobs`는 `{groupId,photoIds,representativePhotoId,style,prompt?,caption?,music?,externalShareAccepted?}`를 받아 `202 {job}`을 반환한다. 상태는 `GET /api/diary/jobs/{jobId} → {job}`, 목록은 `GET /api/diary/jobs?groupId=… → {jobs,nextCursor}`. `job`에는 `id,groupId,status,mode,style,createdAt,updatedAt,errorCode,retryable,retryAfterSeconds,resultUrl`이 있다. `mode`는 `mock/real`이다.
 - 입력 오류 `422 INVALID_VIDEO_INPUT`, 실제 제공자 전달 동의 없음 `422 VIDEO_CONSENT_REQUIRED`, 같은 그룹에 진행 작업이 있음 `409 VIDEO_JOB_ACTIVE`, 실제 모드 사용 불가 `503 VIDEO_UNAVAILABLE`, 예산 소진 `429 VIDEO_BUDGET_LIMIT`. 실제 모드에서 전송할 대표 사진과 프롬프트를 보여주고 동의를 받는다.
 - `queued → generating → editing → completed`, 실패 시 `failed`. 화면은 처음 3초 간격, 1분 이후 10초 간격으로 조회한다. 완료·실패·그룹 전환·화면 숨김에서 정지하고 다시 보이면 조회한다. Mock 결과는 ‘테스트 영상’ 배지를 사용한다.
-- 워커는 제공자 `submit/get_status/download_result`를 호출한다. 외부에는 정제된 대표 사진 1장, 스타일과 프롬프트만 보낸다. 대표 사진 자리에 AI 클립을 넣고 나머지는 선택 순서대로 2초 정지컷으로 편집한다. FFmpeg 출력은 세로 720×1280, 비율 유지·여백, 30fps, H.264/yuv420p, AAC(음악 사용 시), MP4 faststart. 제공자 오디오는 제거한다.
+- 워커는 제공자 `submit/get_status/download_result`를 호출한다. 외부에는 정제된 대표 사진 1장, 스타일과 프롬프트만 보낸다. 대표 사진 자리에 AI 클립을 넣고 나머지는 선택 순서대로 스타일에 맞는 길이와 필터로 편집한다. FFmpeg 출력은 세로 720×1280, 비율 유지·여백, 30fps, H.264/yuv420p, AAC(음악 사용 시), MP4 faststart. 제공자 오디오는 제거한다.
 - DB에 작업과 입력을 커밋한 뒤 고정 RQ ID로 등록한다. 큐 장애는 같은 ID로 복구한다. 전체 동시 실행 1개와 그룹당 활성 요청 1개를 보장한다. `provider_job_id`는 수신 즉시 저장한다. 제출 결과 불명은 `PROVIDER_SUBMIT_UNKNOWN`으로 기록하고 실제 작업·과금 상태 확인 전 재제출을 막는다. 다운로드·편집 복구는 기존 작업을 이어서 수행한다.
-- 상태 조회·다운로드 일시 오류는 5·15·30초 간격으로 최대 3회 재시도한다. 제공자 전체 마감은 20분, 편집 마감은 3분. 실패 코드는 `PROVIDER_REJECTED/PROVIDER_TIMEOUT/DOWNLOAD_FAILED/EDIT_FAILED` 등을 기록한다. 새 생성 버튼은 `retryable=true`일 때만 제시한다.
+- 상태 조회·다운로드 일시 오류는 5·15·30초 간격으로 최대 3회 재시도한다. 제공자 전체 마감은 20분, 편집 마감은 3분. 실패 코드는 `PROVIDER_REJECTED/PROVIDER_TIMEOUT/DOWNLOAD_FAILED/EDIT_FAILED` 등을 기록한다. 기존 작업 재개 버튼은 `retryable=true`일 때만 제시한다. 접수 불명 작업이 있으면 새 생성을 막는다.
 - 자체 저장 및 ffprobe 확인 뒤 `completed`와 `resultUrl`을 기록한다. `GET /api/diary/jobs/{jobId}/file`은 그룹 권한 확인 후 `200/206 video/mp4`, 범위 오류는 416. `DELETE /api/diary/jobs/{jobId}`는 204, 그룹 멤버의 삭제 권한이 부족하면 `403 NOT_VIDEO_OWNER`, 진행 중이면 `409 VIDEO_JOB_ACTIVE`.
-- 기본 모드는 Mock이다. 실제 제공자 한 곳은 추후 연결한다. 프로젝트의 실제 호출 총비용은 세금·환율·최소 충전액 포함 **10,000원 미만**. 최대 예상비용을 요청 전에 예약하고 정산 후 갱신한다. 금액 또는 과금 여부가 불명확하면 실제 호출을 보류한다. 키는 배포 비밀값에 보관하고 CI·PR은 외부 영상 API를 호출하지 않는다. 실제 생성 1건은 얼굴·개인 위치가 없는 샘플로 비용과 재생까지 검증한다.
+- 기본 모드는 Mock이다. 실제 제공자는 환경변수로 Higgsfield 또는 MonoRouter(Seedance) 한 곳만 선택한다. 두 어댑터를 HTTP Mock으로 구현·검증했으며 실제 키·과금·생성 품질은 미검증이다. 상세 설정과 근거는 [영상 인수 안내](./AI-VIDEO.md)를 따른다. 프로젝트의 실제 호출 총비용은 세금·환율·최소 충전액 포함 **10,000원 미만**. 최대 예상비용을 요청 전에 예약한다. 현재 정산 연동이 없어 실패·삭제 시에도 누적 예약액을 자동 복원하지 않는다. 과금이 불명확한 상태에서 예산을 과대 복원하지 않기 위한 보수적인 MVP 처리다. 금액 또는 과금 여부가 불명확하면 실제 호출을 보류한다. 키는 배포 비밀값에 보관하고 CI·PR은 외부 영상 API를 호출하지 않는다. 실제 생성 1건은 얼굴·개인 위치가 없는 샘플로 비용과 재생까지 검증한다.
 
 ## 6. 출시 및 인수 테스트
 

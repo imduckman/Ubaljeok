@@ -471,3 +471,51 @@ MapLibre에서 쓰는 수원시 행정동 경계입니다. 응답은 `applicatio
 - 사진의 GPS 좌표는 **DB에도 저장하지 않음** (동네 판정에만 쓰고 버림. 판정 결과인 동네만 저장)
 
 - 기존 사진·방문 API의 `groupId` 전송 위치를 유지한다. 업로드는 multipart body, 방문 조회는 query를 사용한다.
+
+## 영상 일기 (로컬 구현)
+
+실행·비용·제공자 설정은 [사진·AI 영상 인수 안내](./docs/AI-VIDEO.md)를 참고한다. 모든 일반 경로는 세션 인증 및 그룹 멤버 권한을 검사한다.
+
+| 메서드 / 경로 | 요청 | 응답 / 권한 |
+| --- | --- | --- |
+| GET `/api/photos?groupId=10&limit=20&cursor=50` | limit 1–50, cursor 선택 | 200 `{photos:[{id,takenAt,visitDate,regionCode,regionName,fileUrl}],nextCursor}` |
+| GET `/api/diary/config` | 없음 | 200 `{mode:"mock",available:true,externalShareRequired:false,providerLabel:"테스트 편집"}`, 로그인 필요. 키는 반환하지 않음 |
+| POST `/api/diary/jobs` | 아래 본문, 필수 `Idempotency-Key: UUID` | 202 `{job}`, 요청자·그룹·키가 같고 본문 동일하면 기존 작업. 다른 본문이면 409 |
+| GET `/api/diary/jobs?groupId=10&limit=20&cursor=50` | limit 1–50, cursor 선택 | 200 `{jobs:[job],nextCursor}` |
+| GET `/api/diary/jobs/{id}` | 없음 | 200 `{job}` |
+| POST `/api/diary/jobs/{id}/resume` | 본문 없음 | 202 `{job}`, 조회·다운로드·편집·큐 실패를 기존 작업으로 재개, 최대 3회 |
+| GET `/api/diary/jobs/{id}/file` | Range 선택 | 200 또는 206 `video/mp4`, 잘못된 범위 416. 그룹 멤버만 |
+| DELETE `/api/diary/jobs/{id}` | 없음 | 204 본문 없음. 요청자 또는 그룹장만. 진행 중/접수 불명 작업 삭제 불가 |
+
+```json
+{
+  "groupId":10,"photoIds":[1,2,3],"representativePhotoId":2,
+  "style":"cinematic","prompt":"노을 속 청춘 영화처럼",
+  "caption":"우리의 하루","music":"off","externalShareAccepted":false
+}
+```
+
+사진 3–5장, 중복 없음, 대표 사진은 선택 사진 중 하나, 모두 같은 그룹. style은 `drama/animation/cinematic/funny` (기존 `natural`도 호환). prompt·caption은 공백 정리 후 각각 0–200자·0–80자, 생략 시 빈 문자열. music은 `off/default`, 기본 off. 실제 모드는 외부 전송 동의 필수.
+
+```json
+{"job":{"id":1,"groupId":10,"status":"queued","mode":"mock","style":"cinematic","photoIds":[1,2,3],"representativePhotoId":2,"prompt":"노을 속 청춘 영화처럼","caption":"우리의 하루","music":"off","createdAt":"2026-12-02T00:00:00+00:00","updatedAt":"2026-12-02T00:00:00+00:00","errorCode":null,"retryable":false,"retryAfterSeconds":5,"resultUrl":null}}
+```
+
+상태 `queued/generating/editing/completed/failed`. 완료 시 resultUrl은 인증을 요구하는 `/api/diary/jobs/{id}/file`. 제공자 ID·비밀키·임시 사진 URL·서명 URL은 반환하지 않는다. Mock 영상은 테스트 배지를 붙인다.
+
+| 상황 | 응답 / 오류 코드 |
+| --- | --- |
+| 입력 오류 / UUID 헤더 누락·형식 오류 | 422 `INVALID_VIDEO_INPUT` / 400 `VALIDATION_ERROR` |
+| 외부 전송 동의 없음 | 422 `VIDEO_CONSENT_REQUIRED` |
+| 진행 작업 있음 / 접수 불명 작업 있음 | 409 `VIDEO_JOB_ACTIVE` / `VIDEO_SUBMIT_UNRESOLVED` |
+| 같은 키의 본문 충돌 | 409 `IDEMPOTENCY_CONFLICT` |
+| 제공자·비용·공개 사진 전달 설정 미완료 | 503 `VIDEO_UNAVAILABLE` |
+| 누적 예산 초과 | 429 `VIDEO_BUDGET_LIMIT` |
+| 재개 불가 / 아직 미완료 / 삭제 권한 없음 | 409 `VIDEO_NOT_RECOVERABLE` / 409 `VIDEO_NOT_READY` / 403 `NOT_VIDEO_OWNER` |
+| 미인증 / 비멤버 / 없는 작업 | 401 `UNAUTHORIZED` / 403 `NOT_GROUP_MEMBER` / 404 `NOT_FOUND` |
+
+worker 오류는 job.errorCode로 기록한다: `QUEUE_UNAVAILABLE`, `PROVIDER_UPLOAD_FAILED`, `PROVIDER_SUBMIT_UNKNOWN`, `PROVIDER_REJECTED`, `PROVIDER_TIMEOUT`, `DOWNLOAD_FAILED`, `EDIT_FAILED`, `VIDEO_UNAVAILABLE`, `INVALID_VIDEO_INPUT`. 공급자 원문·키를 오류 응답이나 로그에 노출하지 않는다.
+
+### MonoRouter 전용 임시 입력 경로
+
+`GET /api/diary/provider-input/{jobId}/{expires}/{signature}` → `200 image/jpeg`. 유효한 HMAC 서명·1시간 이내 만료·실제 MonoRouter 작업·generating 상태·접수시각과 만료시각 일치를 모두 검사한다. 세션 쿠키 대신 임시 읽기 권한을 사용하며 **대표 정제 사진 한 장만** 반환한다. 잘못되거나 만료·완료·삭제된 요청은 404. `Cache-Control: no-store`. API 응답이나 접근 로그에 URL을 남기지 않는다. 공개 HTTPS 원점과 서명키가 없으면 실제 MonoRouter 모드를 활성화할 수 없다.

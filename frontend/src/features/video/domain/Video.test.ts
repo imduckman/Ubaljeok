@@ -1,4 +1,4 @@
-import { findActiveJob, isFinished, normalizeJob, pollDelayMs, RESULT_MISSING, statusText, stepOf, validateSelection, type DiaryJob } from './Video'
+import { findActiveJob, isFinished, normalizeJob, pollDelayMs, RESULT_MISSING, STYLE_OPTIONS, statusText, stepOf, styleLabel, validateSelection, type DiaryJob } from './Video'
 
 describe('validateSelection', () => {
   it('3장보다 적으면 몇 장 더 골라야 하는지 알려준다', () => {
@@ -49,7 +49,7 @@ function makeJob(overrides: Partial<DiaryJob>): DiaryJob {
     groupId: 7,
     status: 'queued',
     mode: 'mock',
-    style: 'natural',
+    style: 'drama',
     createdAt: '2026-11-22T00:00:00Z',
     updatedAt: '2026-11-22T00:00:00Z',
     errorCode: null,
@@ -89,5 +89,13 @@ describe('findActiveJob', () => {
   it('진행 중 작업이 없으면 null', () => {
     expect(findActiveJob([makeJob({ status: 'failed' })])).toBeNull()
     expect(findActiveJob([])).toBeNull()
+  })
+})
+
+describe('스타일 이름', () => {
+  it('고를 수 있는 스타일은 4개이고, 예전 natural 작업도 이름이 보인다', () => {
+    expect(STYLE_OPTIONS.map((option) => option.label)).toEqual(['드라마처럼', '애니처럼', '영화처럼', '웃기게'])
+    expect(styleLabel('natural')).toBe('자연스럽게')
+    expect(styleLabel('funny')).toBe('웃기게')
   })
 })
