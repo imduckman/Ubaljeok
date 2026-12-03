@@ -20,6 +20,7 @@ services:
       DATABASE_URL: ${DATABASE_URL}
       REDIS_URL: ${REDIS_URL}
       MEDIA_ROOT: /app/media
+      APP_ORIGIN: ${APP_ORIGIN:-}
     depends_on:
       db:
         condition: service_healthy

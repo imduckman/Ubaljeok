@@ -18,6 +18,7 @@
 - 프론트는 토큰을 따로 저장하지 않고, 같은 도메인으로 요청하면 쿠키가 자동 전송됨
 - Docker의 Nginx 이미지는 실제 API 모드로 빌드합니다. Vite 개발 서버에서는 `VITE_USE_MOCK=false`로 실행하면 `/api`를 기본 `http://localhost`의 Nginx로 프록시합니다. Nginx 주소가 다르면 `UBALJEOK_API_PROXY_TARGET`으로 지정합니다.
 - 🔒 표시 API는 로그인 필요. 쿠키가 없거나 만료되면 `401 UNAUTHORIZED`
+- 상태 변경 요청의 Origin이 공개 주소와 다르거나 `null`이면 `403 ORIGIN_NOT_ALLOWED`. Origin 없는 CLI는 기존 인증을 따른다. 공개 주소와 업로드 상한 설정은 [요청 안전 설정](./docs/REQUEST-ORIGIN.md)을 참고한다.
 
 ### 그룹 권한
 - 그룹 데이터를 다루는 API는 서버가 **요청자가 그 그룹 멤버인지** 확인
@@ -38,7 +39,7 @@
 | --- | --- | --- |
 | 400 | 입력값 오류 | `VALIDATION_ERROR` |
 | 401 | 로그인 필요 / 로그인 실패 | `UNAUTHORIZED`, `INVALID_CREDENTIALS` |
-| 403 | 권한 없음 | `NOT_GROUP_MEMBER`, `NOT_GROUP_OWNER` |
+| 403 | 권한 없음 | `NOT_GROUP_MEMBER`, `NOT_GROUP_OWNER`, `ORIGIN_NOT_ALLOWED` |
 | 404 | 대상 없음 | `NOT_FOUND`, `INVITE_NOT_FOUND` |
 | 409 | 중복·충돌 | `LOGIN_ID_TAKEN`, `ALREADY_MEMBER`, `GROUP_FULL`, `DUPLICATE_PHOTO` |
 | 413 | 파일이 너무 큼 | `FILE_TOO_LARGE` |

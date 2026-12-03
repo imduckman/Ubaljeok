@@ -2,11 +2,13 @@ from fastapi import FastAPI
 
 from app.api import auth, game, groups, photos, visits, wallet
 from app.core.errors import register_error_handlers
+from app.core.origin import register_origin_check
 from app.regions import router as regions_router
 
 app = FastAPI(title="Ubaljeok API", version="0.1.0")
 
 register_error_handlers(app)
+register_origin_check(app)
 
 # nginx가 /api/ 를 떼고 전달하므로 여기서는 /api 없이 등록한다.
 # 예) 브라우저 /api/auth/login → api 서비스 /auth/login
