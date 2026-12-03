@@ -6,12 +6,11 @@
 import { ApiError } from '../../shared/types/api'
 import type { UploadPhotoRequest, UploadPhotoResponse } from '../../features/photo/domain/Photo'
 import { loadMockRegions } from './mockRegions'
-import { recordMockVisit } from './mockVisits'
+import { mockServer } from './mockServer'
+import { uploadedKeys, failedOnce } from './mockPhotoState'
 
 const NETWORK_DELAY_MS = 700
 
-const uploadedKeys = new Set<string>()
-const failedOnce = new Set<string>()
 let nextPhotoId = 500
 
 function delay(ms = NETWORK_DELAY_MS) {
@@ -83,7 +82,7 @@ export const mockPhotoServer = {
     }
     const photoId = nextPhotoId++
     const takenAt = hasGps ? new Date().toISOString() : null
-    const visit = recordMockVisit(
+    const { visit, settlement } = mockServer.recordPhotoVisit(
       groupId,
       region.regionCode,
       visitDate,
@@ -93,6 +92,7 @@ export const mockPhotoServer = {
     uploadedKeys.add(key)
 
     return {
+      settlement,
       photo: {
         id: photoId,
         takenAt,
