@@ -220,4 +220,4 @@ def download_photo(
         raise AppError(404, "NOT_FOUND", "사진을 찾을 수 없어요.") from None
     if not path.is_file():
         raise AppError(404, "NOT_FOUND", "사진을 찾을 수 없어요.")
-    return FileResponse(path, media_type="image/jpeg")
+    return FileResponse(path, media_type="image/jpeg", headers={"Cache-Control": "private, no-store"})

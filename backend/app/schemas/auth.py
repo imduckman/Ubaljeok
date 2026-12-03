@@ -8,9 +8,11 @@ class SignupRequest(ApiModel):
     password: str = Field(min_length=8, max_length=128)
     nickname: str = Field(min_length=1, max_length=30)
 
-    @field_validator("nickname")
+    @field_validator("nickname", mode="before")
     @classmethod
     def strip_nickname(cls, value: str) -> str:
+        if not isinstance(value, str):
+            return value
         value = value.strip()
         if not value:
             raise ValueError("nickname must not be blank")

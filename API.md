@@ -40,6 +40,7 @@
 | 401 | 로그인 필요 / 로그인 실패 | `UNAUTHORIZED`, `INVALID_CREDENTIALS` |
 | 403 | 권한 없음 | `NOT_GROUP_MEMBER`, `NOT_GROUP_OWNER` |
 | 404 | 대상 없음 | `NOT_FOUND`, `INVITE_NOT_FOUND` |
+| 405 | 지원하지 않는 메서드 (`Allow` 헤더 유지) | `METHOD_NOT_ALLOWED` |
 | 409 | 중복·충돌 | `LOGIN_ID_TAKEN`, `ALREADY_MEMBER`, `GROUP_FULL`, `DUPLICATE_PHOTO` |
 | 413 | 파일이 너무 큼 | `FILE_TOO_LARGE` |
 | 415 | 지원하지 않는 형식 | `UNSUPPORTED_FORMAT` |
