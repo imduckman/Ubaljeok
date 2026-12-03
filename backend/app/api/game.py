@@ -130,11 +130,13 @@ def list_properties(
     """모든 그룹의 소유권 (지도 건물 아이콘은 전역 소유자를 보여준다)."""
     ensure_group_member(db, group_id, user.id)
     rows = db.execute(
-        select(Property, Region.region_code)
+        select(Property, Region.region_code, Group.name)
         .join(Region, Region.id == Property.region_id)
+        .join(Group, Group.id == Property.owner_group_id)
         .order_by(Region.region_code)
     ).all()
-    return PropertyListResponse(properties=[_property_out(db, p, code) for p, code in rows])
+    return PropertyListResponse(properties=[PropertyOut(region_code=code, owner_group_id=p.owner_group_id,
+                                                       owner_group_name=name, level=p.level) for p, code, name in rows])
 
 
 @router.post("/buildings/purchase", status_code=201, response_model=GameActionResponse)

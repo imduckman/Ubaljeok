@@ -9,6 +9,7 @@ from sqlalchemy.orm import Session
 
 from app.api.deps import CurrentUser, DbSession, GroupMembership, ensure_group_member
 from app.core.errors import AppError
+from app.core.db_errors import is_unique_conflict
 from app.core.security import new_invite_code
 from app.models import Group, GroupDeletion, GroupMember, Photo, User, Visit, Wallet
 from app.services import storage
@@ -21,7 +22,6 @@ from app.schemas.group import (
     MemberOut,
     Role,
 )
-from app.services.wallet import wallet_balance
 from app.services.game_lock import lock_game_write
 
 router = APIRouter(prefix="/groups", tags=["groups"])
@@ -36,41 +36,57 @@ def _unused_invite_code(db: Session) -> str:
         code = new_invite_code()
         if db.scalar(select(Group.id).where(Group.invite_code == code)) is None:
             return code
-    raise AppError(500, "INVITE_CODE_FAILED", "초대 코드를 만들지 못했어요. 다시 시도하세요.")
+    raise AppError(503, "INVITE_CODE_FAILED", "초대 코드를 만들지 못했어요. 다시 시도하세요.")
 
 
-def _group_out(db: Session, group: Group, my_role: Role) -> GroupOut:
+def _group_outs(db: Session, groups: list[tuple[Group, Role]]) -> list[GroupOut]:
+    if not groups:
+        return []
+    ids = [group.id for group, _ in groups]
     rows = db.execute(
-        select(GroupMember.user_id, User.nickname, GroupMember.role)
+        select(GroupMember.group_id, GroupMember.user_id, User.nickname, GroupMember.role)
         .join(User, User.id == GroupMember.user_id)
-        .where(GroupMember.group_id == group.id)
-        .order_by(GroupMember.joined_at, GroupMember.user_id)
+        .where(GroupMember.group_id.in_(ids))
+        .order_by(GroupMember.group_id, GroupMember.joined_at, GroupMember.user_id)
     ).all()
-    members = [
-        MemberOut(user_id=uid, nickname=nickname, role=role) for uid, nickname, role in rows
-    ]
-    visited_region_count = db.scalar(
-        select(func.count(func.distinct(Visit.region_id))).where(Visit.group_id == group.id)
-    )
-    return GroupOut(
+    members_by_group: dict[int, list[MemberOut]] = {gid: [] for gid in ids}
+    for gid, uid, nickname, role in rows:
+        members_by_group[gid].append(MemberOut(user_id=uid, nickname=nickname, role=role))
+    visits = dict(db.execute(select(Visit.group_id, func.count(func.distinct(Visit.region_id)))
+                            .where(Visit.group_id.in_(ids)).group_by(Visit.group_id)).all())
+    balances = dict(db.execute(select(Wallet.group_id, Wallet.balance).where(Wallet.group_id.in_(ids))).all())
+    return [GroupOut(
         id=group.id,
         name=group.name,
         invite_code=group.invite_code,
         my_role=my_role,
-        member_count=len(members),
-        members=members,
-        visited_region_count=visited_region_count or 0,
-        wallet_balance=wallet_balance(db, group.id),
-    )
+        member_count=len(members_by_group[group.id]),
+        members=members_by_group[group.id],
+        visited_region_count=visits.get(group.id, 0),
+        wallet_balance=balances.get(group.id, 0),
+    ) for group, my_role in groups]
+
+
+def _group_out(db: Session, group: Group, my_role: Role) -> GroupOut:
+    return _group_outs(db, [(group, my_role)])[0]
 
 
 @router.post("", status_code=201, response_model=GroupResponse)
 def create_group(body: GroupCreateRequest, user: CurrentUser, db: DbSession) -> GroupResponse:
-    group = Group(name=body.name, invite_code=_unused_invite_code(db), owner_id=user.id)
-    group.members.append(GroupMember(user_id=user.id, role="owner"))
-    db.add(group)
-    db.flush()
-    db.add(Wallet(group_id=group.id, balance=0))
+    for _ in range(_MAX_INVITE_CODE_TRIES):
+        try:
+            with db.begin_nested():
+                group = Group(name=body.name, invite_code=_unused_invite_code(db), owner_id=user.id)
+                group.members.append(GroupMember(user_id=user.id, role="owner"))
+                db.add(group)
+                db.flush()
+                db.add(Wallet(group_id=group.id, balance=0))
+            break
+        except IntegrityError as error:
+            if not is_unique_conflict(error, "uq_groups_invite_code", "groups.invite_code"):
+                raise
+    else:
+        raise AppError(503, "INVITE_CODE_FAILED", "초대 코드를 만들지 못했어요. 다시 시도하세요.")
     db.commit()
     return GroupResponse(group=_group_out(db, group, "owner"))
 
@@ -116,7 +132,7 @@ def list_my_groups(user: CurrentUser, db: DbSession) -> GroupListResponse:
         .where(GroupMember.user_id == user.id)
         .order_by(GroupMember.joined_at, Group.id)
     ).all()
-    return GroupListResponse(groups=[_group_out(db, group, role) for group, role in rows])
+    return GroupListResponse(groups=_group_outs(db, rows))
 
 
 @router.get("/{group_id}", response_model=GroupResponse)
@@ -131,10 +147,14 @@ def _finish_deletion(db: Session, group_id: int, media_root: Path) -> None:
     if pending is None:
         return
     try:
+        # 그룹 경로 자체가 링크면 외부 대상을 따라가지 않고 링크만 제거한다.
+        directory = media_root.resolve() / "photos" / str(group_id)
+        storage.resolve(media_root, "photos")
+        if directory.is_symlink():
+            directory.unlink()
         for relative in pending.file_paths:
-            storage.resolve(media_root, relative).unlink(missing_ok=True)
+            storage.remove_file(media_root, relative)
         # DB에 없는 중간 저장 파일도 이 그룹의 사진 디렉터리에서 정리한다.
-        directory = media_root / "photos" / str(group_id)
         storage.resolve(media_root, f"photos/{group_id}")
         if directory.is_symlink():
             directory.unlink()

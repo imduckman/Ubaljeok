@@ -25,7 +25,15 @@ def save_photo(media_root: Path, group_id: int, jpeg_bytes: bytes) -> str:
 
 
 def remove_file(media_root: Path, relative: str) -> None:
-    (media_root / relative).unlink(missing_ok=True)
+    if Path(relative).is_absolute() or ".." in Path(relative).parts:
+        raise ValueError("path must be relative to media root")
+    root = media_root.resolve()
+    target = root / relative
+    parent = target.parent.resolve()
+    if parent != root and root not in parent.parents:
+        raise ValueError("path outside media root")
+    # 파일 링크는 대상 대신 링크 자체를 지운다. 링크된 상위 디렉터리는 위에서 검사한다.
+    target.unlink(missing_ok=True)
 
 
 def resolve(media_root: Path, relative: str) -> Path:

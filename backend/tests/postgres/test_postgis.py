@@ -31,6 +31,7 @@ from tests.postgres.conftest import (
 )
 from tests.test_photos import make_jpeg, recent, upload
 import app.api.photos as photos_api
+import app.api.groups as groups_api
 
 if not ENABLED:
     pytest.skip("POSTGRES_TESTS=1 과 DATABASE_URL이 있을 때만 실행", allow_module_level=True)
@@ -167,6 +168,45 @@ def test_migrations_and_regions_are_loaded() -> None:
     with get_sessionmaker()() as db:
         assert db.scalar(text("SELECT version_num FROM alembic_version")) is not None
         assert db.scalar(select(func.count()).select_from(Region)) == 44
+
+
+def test_concurrent_invite_code_collision_is_retried(user_client: ClientFactory, monkeypatch) -> None:
+    first, second = user_client("inviteone"), user_client("invitetwo")
+    barrier = threading.Barrier(2)
+    local = threading.local()
+    original = groups_api._unused_invite_code
+
+    def same_candidate(db):
+        if not getattr(local, "called", False):
+            local.called = True
+            barrier.wait(timeout=10)
+            return "SAME22"
+        return original(db)
+
+    monkeypatch.setattr(groups_api, "_unused_invite_code", same_candidate)
+    with ThreadPoolExecutor(max_workers=2) as pool:
+        responses = list(pool.map(lambda c: c.post("/groups", json={"name": "동시 생성"}), [first, second]))
+    assert [r.status_code for r in responses] == [201, 201]
+    assert len({r.json()["group"]["inviteCode"] for r in responses}) == 2
+
+
+def test_concurrent_join_never_exceeds_six_members(user_client: ClientFactory) -> None:
+    owner = user_client("slotowner")
+    group = owner.post("/groups", json={"name": "마지막 자리"}).json()["group"]
+    clients = [user_client(f"slotuser{i}") for i in range(6)]
+    for client in clients[:4]:
+        assert client.post("/groups/join", json={"inviteCode": group["inviteCode"]}).status_code == 200
+    barrier = threading.Barrier(2)
+
+    def join(client):
+        barrier.wait(timeout=10)
+        return client.post("/groups/join", json={"inviteCode": group["inviteCode"]})
+
+    with ThreadPoolExecutor(max_workers=2) as pool:
+        responses = list(pool.map(join, clients[4:]))
+    assert sorted(r.status_code for r in responses) == [200, 409]
+    assert next(r for r in responses if r.status_code == 409).json()["error"]["code"] == "GROUP_FULL"
+    assert owner.get(f'/groups/{group["id"]}').json()["group"]["memberCount"] == 6
 
 
 def test_postgis_lookup_finds_real_dongs() -> None:

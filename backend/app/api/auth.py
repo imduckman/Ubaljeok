@@ -84,7 +84,8 @@ def logout(request: Request, _user: CurrentUser, db: DbSession) -> Response:
     db.commit()
 
     result = Response(status_code=204)
-    result.delete_cookie(settings.session_cookie_name, path="/")
+    result.delete_cookie(settings.session_cookie_name, path="/", secure=settings.cookie_secure,
+                         httponly=True, samesite="lax")
     return result
 
 
