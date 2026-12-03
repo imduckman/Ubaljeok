@@ -108,7 +108,7 @@ def _finish(
     )
     try:
         db.commit()
-    except IntegrityError:
+    except IntegrityError as error:
         db.rollback()
         if key is not None:
             # 같은 키 요청이 먼저 끝났다: 그 응답을 돌려준다
@@ -117,6 +117,8 @@ def _finish(
             )
             if previous is not None:
                 return JSONResponse(previous.response, status_code=previous.status_code)
+            if idempotency.is_key_conflict(error):
+                raise AppError(409, "REQUEST_IN_PROGRESS", "같은 요청을 처리 중이에요. 잠시 후 다시 시도하세요.") from None
         raise
     return JSONResponse(payload, status_code=status_code)
 
@@ -128,11 +130,13 @@ def list_properties(
     """모든 그룹의 소유권 (지도 건물 아이콘은 전역 소유자를 보여준다)."""
     ensure_group_member(db, group_id, user.id)
     rows = db.execute(
-        select(Property, Region.region_code)
+        select(Property, Region.region_code, Group.name)
         .join(Region, Region.id == Property.region_id)
+        .join(Group, Group.id == Property.owner_group_id)
         .order_by(Region.region_code)
     ).all()
-    return PropertyListResponse(properties=[_property_out(db, p, code) for p, code in rows])
+    return PropertyListResponse(properties=[PropertyOut(region_code=code, owner_group_id=p.owner_group_id,
+                                                       owner_group_name=name, level=p.level) for p, code, name in rows])
 
 
 @router.post("/buildings/purchase", status_code=201, response_model=GameActionResponse)

@@ -18,6 +18,7 @@
 - 프론트는 토큰을 따로 저장하지 않고, 같은 도메인으로 요청하면 쿠키가 자동 전송됨
 - Docker의 Nginx 이미지는 실제 API 모드로 빌드합니다. Vite 개발 서버에서는 `VITE_USE_MOCK=false`로 실행하면 `/api`를 기본 `http://localhost`의 Nginx로 프록시합니다. Nginx 주소가 다르면 `UBALJEOK_API_PROXY_TARGET`으로 지정합니다.
 - 🔒 표시 API는 로그인 필요. 쿠키가 없거나 만료되면 `401 UNAUTHORIZED`
+- 상태 변경 요청의 Origin이 공개 주소와 다르거나 `null`이면 `403 ORIGIN_NOT_ALLOWED`. Origin 없는 CLI는 기존 인증을 따른다. 공개 주소와 업로드 상한 설정은 [요청 안전 설정](./docs/REQUEST-ORIGIN.md)을 참고한다.
 
 ### 그룹 권한
 - 그룹 데이터를 다루는 API는 서버가 **요청자가 그 그룹 멤버인지** 확인
@@ -38,8 +39,9 @@
 | --- | --- | --- |
 | 400 | 입력값 오류 | `VALIDATION_ERROR` |
 | 401 | 로그인 필요 / 로그인 실패 | `UNAUTHORIZED`, `INVALID_CREDENTIALS` |
-| 403 | 권한 없음 | `NOT_GROUP_MEMBER`, `NOT_GROUP_OWNER` |
+| 403 | 권한 없음 | `NOT_GROUP_MEMBER`, `NOT_GROUP_OWNER`, `ORIGIN_NOT_ALLOWED` |
 | 404 | 대상 없음 | `NOT_FOUND`, `INVITE_NOT_FOUND` |
+| 405 | 지원하지 않는 메서드 (`Allow` 헤더 유지) | `METHOD_NOT_ALLOWED` |
 | 409 | 중복·충돌 | `LOGIN_ID_TAKEN`, `ALREADY_MEMBER`, `GROUP_FULL`, `DUPLICATE_PHOTO` |
 | 413 | 파일이 너무 큼 | `FILE_TOO_LARGE` |
 | 415 | 지원하지 않는 형식 | `UNSUPPORTED_FORMAT` |
@@ -152,6 +154,8 @@
 { "name": "우발적" }
 ```
 - `name`: 1–30자
+- 초대 코드 생성은 UNIQUE 충돌 시 새 코드로 재시도합니다. 재시도 한도 초과는
+  `503 INVITE_CODE_FAILED`이며 잠시 후 그룹 생성을 다시 요청할 수 있습니다.
 
 **Response 201**
 ```json
@@ -435,7 +439,7 @@ MapLibre에서 쓰는 수원시 행정동 경계입니다. 응답은 `applicatio
 ```
 - 구매: **그룹장**만, 그 동네에 **보상 대상 방문**이 있어야 함, **100코인**. 동네당 소유 그룹 하나
 - 업그레이드: 소유 그룹의 **그룹장**만, 건물 → 랜드마크 한 번, **80코인**
-- `Idempotency-Key`: 같은 키·같은 본문이면 처음 응답을 그대로 다시 줌(코인은 한 번만 차감). 같은 키에 다른 본문이면 409
+- `Idempotency-Key`: 사용자·그룹·동작별로 구분한다. 같은 범위의 같은 키·같은 본문이면 처음 응답을 그대로 다시 준다(코인은 한 번만 차감). 같은 범위의 같은 키에 다른 본문이면 409 `IDEMPOTENCY_CONFLICT`. 키 UNIQUE 충돌 뒤 성공 응답을 아직 조회할 수 없으면 409 `REQUEST_IN_PROGRESS`이며 같은 키로 다시 시도한다. 다른 DB 무결성 오류를 이 코드로 숨기지 않는다.
 
 | 상황 | 응답 |
 | --- | --- |

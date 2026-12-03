@@ -13,9 +13,16 @@ import uuid
 
 from sqlalchemy import select
 from sqlalchemy.orm import Session
+from sqlalchemy.exc import IntegrityError
 
 from app.core.errors import AppError
 from app.models import RequestKey
+from app.core.db_errors import is_unique_conflict
+
+
+def is_key_conflict(error: IntegrityError) -> bool:
+    """요청 키 UNIQUE 충돌만 식별한다. FK·잔액 등 다른 오류를 409로 숨기지 않는다."""
+    return is_unique_conflict(error, "uq_request_keys_user_id", "request_keys.user_id, request_keys.group_id, request_keys.action, request_keys.key")
 
 
 def normalize_key(raw: str | None) -> str | None:
