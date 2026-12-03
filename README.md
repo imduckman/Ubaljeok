@@ -40,7 +40,7 @@ ubaljeok/
 - Backend: FastAPI, SQLAlchemy, Alembic, pytest
 - Infra: Docker, Docker Compose, Nginx
 - Data/Queue: PostgreSQL(PostGIS), Redis, RQ
-- Video 파이프라인 준비: worker 컨테이너에 FFmpeg 확장 가능 구조
+- Video: Redis/RQ + FFmpeg, Mock 편집 / Higgsfield 또는 MonoRouter(Seedance) 어댑터. 실제 유료 호출은 미검증
 
 ## 빠른 시작
 ### 1) 환경 변수 준비
@@ -101,3 +101,7 @@ pytest
 - 팀원·AI 작업 가이드: [`Guide.md`](./Guide.md)
 - 현재 API 계약: [`API.md`](./API.md)
 - MVP 개발·검수 가이드: [`docs/MVP-IMPLEMENTATION.md`](./docs/MVP-IMPLEMENTATION.md)
+
+## 영상 일기
+
+사진 3–5장 선택부터 비동기 편집·그룹 재생까지 로컬 구현했다. 기본 모드는 유료 호출 없는 Mock이다. 제공자 키·비용·공개 HTTPS 설정 없이 실제 AI를 호출하지 않는다. [설정·담당자 인수 안내](./docs/AI-VIDEO.md)를 따른다. Apple Silicon에서는 `docker compose -f compose.yaml -f compose.arm64.yaml up --build`를 사용한다.

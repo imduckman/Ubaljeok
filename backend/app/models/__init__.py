@@ -5,6 +5,7 @@ from app.models.group import Group, GroupDeletion, GroupMember
 from app.models.region import Region
 from app.models.user import User, UserSession
 from app.models.visit import Photo, Visit
+from app.models.video import VideoBudget, VideoJob
 from app.models.wallet import CoinTransaction, Wallet
 
 __all__ = [

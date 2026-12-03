@@ -10,6 +10,7 @@ from sqlalchemy.orm import Session
 from app.api.deps import CurrentUser, DbSession, GroupMembership, ensure_group_member
 from app.core.errors import AppError
 from app.core.security import new_invite_code
+from app.models.video import VideoJob
 from app.models import Group, GroupDeletion, GroupMember, Photo, User, Visit, Wallet
 from app.services import storage
 from app.schemas.group import (
@@ -134,6 +135,11 @@ def _finish_deletion(db: Session, group_id: int, media_root: Path) -> None:
         for relative in pending.file_paths:
             storage.resolve(media_root, relative).unlink(missing_ok=True)
         # DB에 없는 중간 저장 파일도 이 그룹의 사진 디렉터리에서 정리한다.
+        video_directory = storage.resolve(media_root, f"videos/{group_id}")
+        if video_directory.is_symlink():
+            video_directory.unlink()
+        elif video_directory.exists():
+            shutil.rmtree(video_directory)
         directory = media_root / "photos" / str(group_id)
         storage.resolve(media_root, f"photos/{group_id}")
         if directory.is_symlink():
@@ -151,6 +157,7 @@ def _finish_deletion(db: Session, group_id: int, media_root: Path) -> None:
 
 def _remove_group(db: Session, group: Group, user_id: int, media_root: Path) -> None:
     paths = list(db.scalars(select(Photo.file_path).where(Photo.group_id == group.id)))
+    paths.extend(p for p in db.scalars(select(VideoJob.result_path).where(VideoJob.group_id == group.id)) if p)
     db.add(GroupDeletion(group_id=group.id, requested_by=user_id, file_paths=paths))
     # 기존 DB CASCADE로 멤버·사진·방문을 삭제하고 파일 정리용 기록을 남긴다.
     db.execute(delete(Group).where(Group.id == group.id))
