@@ -6,8 +6,8 @@
 
 | 통합 브랜치 | 범위 | 대체하는 PR |
 | --- | --- | --- |
-| `feature/backend/review-integration` | DB·사진·인증·API 안전성 | #51, #55, #57, #58, #59 |
-| `feature/frontend/review-integration` | 세션·그룹·업로드·지도·지갑·접근성 | #49, #50, #52, #53, #54, #60, #61, #63 |
+| [#65](https://github.com/imduckman/Ubaljeok/pull/65) `feature/backend/review-integration` | DB·사진·인증·API 안전성 | #51, #55, #57, #58, #59 |
+| [#66](https://github.com/imduckman/Ubaljeok/pull/66) `feature/frontend/review-integration` | 세션·그룹·업로드·지도·지갑·접근성 | #49, #50, #52, #53, #54, #60, #61, #63 |
 | `feature/infra/review-integration` | 백업·복원·HTTPS 준비·E2E·Redis·문서 | #48, #56, #62, #64 |
 
 ## 백엔드
