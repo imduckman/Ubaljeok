@@ -10,9 +10,11 @@ Role = Literal["owner", "member"]
 class GroupCreateRequest(ApiModel):
     name: str = Field(min_length=1, max_length=30)
 
-    @field_validator("name")
+    @field_validator("name", mode="before")
     @classmethod
     def strip_name(cls, value: str) -> str:
+        if not isinstance(value, str):
+            return value
         value = value.strip()
         if not value:
             raise ValueError("name must not be blank")
@@ -22,11 +24,11 @@ class GroupCreateRequest(ApiModel):
 class GroupJoinRequest(ApiModel):
     invite_code: str = Field(min_length=4, max_length=12)
 
-    @field_validator("invite_code")
+    @field_validator("invite_code", mode="before")
     @classmethod
     def normalize_code(cls, value: str) -> str:
         # 소문자·앞뒤 공백으로 입력해도 참여되게
-        return value.strip().upper()
+        return value.strip().upper() if isinstance(value, str) else value
 
 
 class MemberOut(ApiModel):

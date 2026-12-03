@@ -17,6 +17,7 @@ services:
     env_file:
       - .env
     environment:
+      APP_ORIGIN: ${APP_ORIGIN:-}
       DATABASE_URL: ${DATABASE_URL}
       REDIS_URL: ${REDIS_URL}
       MEDIA_ROOT: /app/media

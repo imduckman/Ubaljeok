@@ -108,7 +108,7 @@ def _finish(
     )
     try:
         db.commit()
-    except IntegrityError:
+    except IntegrityError as error:
         db.rollback()
         if key is not None:
             # 같은 키 요청이 먼저 끝났다: 그 응답을 돌려준다
@@ -117,6 +117,8 @@ def _finish(
             )
             if previous is not None:
                 return JSONResponse(previous.response, status_code=previous.status_code)
+            if idempotency.is_key_conflict(error):
+                raise AppError(409, "REQUEST_IN_PROGRESS", "같은 요청을 처리 중이에요. 잠시 후 다시 시도하세요.") from None
         raise
     return JSONResponse(payload, status_code=status_code)
 

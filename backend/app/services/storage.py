@@ -16,7 +16,11 @@ def save_photo(media_root: Path, group_id: int, jpeg_bytes: bytes) -> str:
     relative = Path("photos") / str(group_id) / f"{uuid.uuid4().hex}.jpg"
     target = media_root / relative
     target.parent.mkdir(parents=True, exist_ok=True)
-    target.write_bytes(jpeg_bytes)
+    try:
+        target.write_bytes(jpeg_bytes)
+    except OSError:
+        target.unlink(missing_ok=True)
+        raise
     return relative.as_posix()
 
 

@@ -6,6 +6,7 @@
 
 import threading
 import uuid
+from concurrent.futures import ThreadPoolExecutor
 from collections.abc import Callable
 from datetime import timedelta
 
@@ -13,9 +14,11 @@ import httpx
 import pytest
 from fastapi.testclient import TestClient
 from sqlalchemy import func, select, text
+from sqlalchemy.exc import OperationalError
+from sqlalchemy.orm import Session
 
 from app.core.db import get_sessionmaker
-from app.models import CoinTransaction, Property, Region, Visit, Wallet
+from app.models import CoinTransaction, Photo, Property, Region, Visit, Wallet
 from app.scripts.demo_reset import seed
 from app.services.regions import postgis_region_lookup
 from tests.postgres.conftest import (
@@ -27,6 +30,7 @@ from tests.postgres.conftest import (
     INGYE,
 )
 from tests.test_photos import make_jpeg, recent, upload
+import app.api.photos as photos_api
 
 if not ENABLED:
     pytest.skip("POSTGRES_TESTS=1 과 DATABASE_URL이 있을 때만 실행", allow_module_level=True)
@@ -41,6 +45,83 @@ def _photo(gps: tuple[float, float] | None, days_ago: int = 0) -> bytes:
 
 def _group(client: TestClient, name: str) -> int:
     return client.post("/groups", json={"name": name}).json()["group"]["id"]
+
+
+def test_image_processing_does_not_block_other_groups_purchase(user_client: ClientFactory, monkeypatch) -> None:
+    slow_user, buyer = user_client("slowupload"), user_client("buyer")
+    slow_group, buyer_group = _group(slow_user, "업로드"), _group(buyer, "구매")
+    assert upload(buyer, buyer_group, _photo(GPS_INGYE)).status_code == 201
+    payload = _photo(GPS_HAENGGUNG)
+    processing, release = threading.Event(), threading.Event()
+    process_upload = photos_api.process_upload
+
+    def paused(raw):
+        if raw == payload:
+            processing.set()
+            assert release.wait(30)
+        return process_upload(raw)
+
+    monkeypatch.setattr(photos_api, "process_upload", paused)
+    with ThreadPoolExecutor(max_workers=2) as pool:
+        pending = pool.submit(upload, slow_user, slow_group, payload)
+        try:
+            assert processing.wait(10)
+            purchase = pool.submit(buyer.post, "/game/buildings/purchase", json={"groupId": buyer_group, "regionCode": INGYE})
+            assert purchase.result(timeout=10).status_code == 201
+        finally:
+            release.set()
+        assert pending.result(timeout=10).status_code == 201
+    _assert_ledger_consistent()
+
+
+def test_upload_rechecks_membership_after_processing(user_client: ClientFactory, monkeypatch) -> None:
+    owner = user_client("leavingowner")
+    group_id = _group(owner, "탈퇴 검증")
+    payload = _photo(GPS_INGYE)
+    processing, release = threading.Event(), threading.Event()
+    process_upload = photos_api.process_upload
+
+    def paused(raw):
+        processing.set()
+        assert release.wait(30)
+        return process_upload(raw)
+
+    monkeypatch.setattr(photos_api, "process_upload", paused)
+    with ThreadPoolExecutor(max_workers=2) as pool:
+        pending = pool.submit(upload, owner, group_id, payload)
+        try:
+            assert processing.wait(10)
+            leave = pool.submit(owner.delete, f"/groups/{group_id}/members/me")
+            assert leave.result(timeout=10).status_code == 204
+        finally:
+            release.set()
+        response = pending.result(timeout=10)
+        assert response.status_code == 404, response.text
+    with get_sessionmaker()() as db:
+        assert db.scalar(select(func.count()).select_from(Visit)) == 0
+
+
+@pytest.mark.parametrize("committed", [False, True])
+def test_postgres_photo_commit_failure_keeps_db_and_files_consistent(user_client: ClientFactory, monkeypatch, tmp_path, committed) -> None:
+    owner = user_client("commitfailure")
+    group_id = _group(owner, "커밋 검증")
+    real_commit = Session.commit
+
+    def failed_commit(db):
+        if any(isinstance(obj, Photo) for obj in db.new):
+            if committed:
+                real_commit(db)
+            raise OperationalError("COMMIT", {}, RuntimeError("injected commit failure"))
+        real_commit(db)
+
+    monkeypatch.setattr(Session, "commit", failed_commit)
+    with pytest.raises(OperationalError):
+        upload(owner, group_id, _photo(GPS_INGYE))
+    assert len(list(tmp_path.rglob("*.jpg"))) == int(committed)
+    assert owner.get(f"/groups/{group_id}/wallet").json()["balance"] == (100 if committed else 0)
+    with get_sessionmaker()() as db:
+        assert db.scalar(select(func.count()).select_from(Photo)) == int(committed)
+    _assert_ledger_consistent()
 
 
 def _run_together(*calls: Callable[[], httpx.Response]) -> list[httpx.Response]:

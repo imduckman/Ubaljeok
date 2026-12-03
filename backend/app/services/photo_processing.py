@@ -42,15 +42,16 @@ def _parse_taken_at(exif: Image.Exif) -> datetime | None:
     if not isinstance(raw, str):
         return None
     try:
-        naive = datetime.strptime(raw.strip().rstrip("\x00"), "%Y:%m:%d %H:%M:%S")
+        naive = datetime.strptime(raw.strip().rstrip("\x00").strip(), "%Y:%m:%d %H:%M:%S")
     except ValueError:
         return None
 
     offset = ifd.get(_OFFSET_TIME_ORIGINAL)
     if isinstance(offset, str):
+        offset = offset.strip().rstrip("\x00").strip()
         try:
             return datetime.strptime(
-                f"{naive:%Y-%m-%d %H:%M:%S}{offset.strip()}", "%Y-%m-%d %H:%M:%S%z"
+                f"{naive:%Y-%m-%d %H:%M:%S}{offset}", "%Y-%m-%d %H:%M:%S%z"
             )
         except ValueError:
             pass
@@ -96,7 +97,7 @@ def process_upload(raw: bytes) -> ProcessedPhoto:
         out = io.BytesIO()
         # exif·icc 등을 넘기지 않으므로 정제본에는 GPS를 포함한 메타데이터가 남지 않는다
         image.save(out, format="JPEG", quality=90, optimize=True)
-    except (UnidentifiedImageError, OSError, Image.DecompressionBombError) as exc:
+    except (UnidentifiedImageError, OSError, Image.DecompressionBombError, SyntaxError, ValueError, EOFError) as exc:
         raise UnsupportedImageError from exc
 
     return ProcessedPhoto(
