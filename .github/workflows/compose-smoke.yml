@@ -29,6 +29,20 @@ jobs:
           count=$(docker compose exec -T db psql -X -U ubaljeok -d ubaljeok -At -v ON_ERROR_STOP=1 \
             -c "SELECT count(*) FROM regions WHERE data_version = 'ver20261001' AND ST_SRID(boundary) = 4326;")
           test "$count" -eq 44
+      - name: Check cache, security headers and Redis persistence
+        run: |
+          curl --fail --silent --show-error -D /tmp/index-headers "http://localhost:${NGINX_PORT}/map" -o /dev/null
+          grep -qi 'Cache-Control: no-cache' /tmp/index-headers
+          grep -qi 'X-Content-Type-Options: nosniff' /tmp/index-headers
+          docker compose exec -T redis redis-cli INFO persistence | tr -d '\r' | grep -q '^aof_enabled:1$'
+          docker compose exec -T redis redis-cli SET smoke:restart preserved
+          docker compose restart redis
+          for attempt in $(seq 1 30); do
+            if docker compose exec -T redis redis-cli GET smoke:restart | grep -q '^preserved$'; then break; fi
+            sleep 1
+          done
+          test "$(docker compose exec -T redis redis-cli GET smoke:restart)" = preserved
+          docker compose exec -T redis redis-cli DEL smoke:restart
       - name: Print containers and logs on failure
         if: failure()
         run: |

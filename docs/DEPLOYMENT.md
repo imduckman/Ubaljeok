@@ -10,7 +10,8 @@
 3. 배포할 검증된 커밋을 가져옵니다. `.env.example`을 `.env`로 복사하고 DB 비밀번호를
    임의의 충분히 긴 값으로 교체합니다. `DATABASE_URL`의 비밀번호도 동일하게 설정합니다.
    URL 특수문자는 인코딩해야 합니다. `.env`와 키 파일은 운영 계정만 읽게 보관합니다.
-4. `.env`에 `APP_DOMAIN=실제도메인`을 추가합니다. `COOKIE_SECURE=true`도 명시합니다.
+4. `.env`에 `APP_DOMAIN=실제도메인`, `APP_ORIGIN=https://실제도메인`을 추가합니다.
+   `COOKIE_SECURE=true`도 명시합니다. 비표준 HTTPS 포트라면 APP_ORIGIN에 포트도 포함합니다.
 5. 해당 도메인의 유효한 인증서를 발급받아 `secrets/tls/fullchain.pem`,
    `secrets/tls/privkey.pem`에 둡니다. 인증서 발급·갱신 방식은 서버 결정 후 정합니다.
    자체 서명 인증서는 로컬 검증에만 사용합니다.

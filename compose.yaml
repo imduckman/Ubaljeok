@@ -71,12 +71,13 @@ services:
     restart: unless-stopped
 
   redis:
-    image: redis:7.4-alpine
-    command: redis-server --save 60 1 --loglevel warning
+    build:
+      context: .
+      dockerfile: infra/redis/Dockerfile
     volumes:
       - redis_data:/data
     healthcheck:
-      test: ["CMD", "redis-cli", "ping"]
+      test: ["CMD-SHELL", "redis-cli ping | grep -q '^PONG$'"]
       interval: 10s
       timeout: 5s
       retries: 5

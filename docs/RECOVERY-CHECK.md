@@ -19,12 +19,12 @@
 
 ## 현재 Redis 보장 범위
 
-`compose.yaml`은 `redis-server --save 60 1 --loglevel warning`을 사용합니다.
-일반 종료 시 저장하며, 변경이 있으면 주기적으로 RDB 스냅샷을 만듭니다.
-`appendonly=no`이므로 `appendfsync=everysec` 값만으로 AOF가 동작한다고 판단하지 않습니다.
-강제 종료 시 마지막 성공한 스냅샷 이후 변경은 유실될 수 있습니다.
+`infra/redis/persistent.sh`는 AOF `appendonly=yes`, `appendfsync=everysec`와 RDB `save 60 1`을 사용합니다.
+호스트 장애 시 마지막 fsync 이후 약 1초의 변경은 유실될 수 있습니다.
 
-AOF를 도입할 때는 기존 Redis에서 `CONFIG SET appendonly yes` 후 초기 AOF 작성 완료를
-확인하는 전환 절차가 필요합니다. 기존 RDB 볼륨에 시작 옵션만 바꿔 큐가 유지된다고 가정하지 않습니다.
+기존 RDB가 있고 AOF manifest가 없으면 127.0.0.1:6390에서 임시 Redis를 시작해
+RDB 로드→AOF 활성화→초기 rewrite 완료→정상 종료 순서로 전환합니다.
+완료 전에는 서비스 포트 6379를 열지 않습니다. 실패하면 준비 상태가 되지 않으며 로그를 확인합니다.
+전환 전 공동 백업과 Redis 볼륨 보존을 확인합니다. 실패 시 볼륨을 지워 재시도하지 않습니다.
 영상 작업 복구는 Redis만으로 보장하지 않고 영상 기능의 DB 상태·외부 제공자 ID에 따른 복구 절차를
 함께 검사합니다. 해당 기능은 현재 develop에 병합되지 않아 이번 검사의 범위에 포함하지 않았습니다.

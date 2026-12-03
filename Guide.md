@@ -175,7 +175,7 @@ docker compose logs --tail=100 api worker
 | 서비스 | 현재 역할 |
 | --- | --- |
 | `nginx` | 정적 프론트 제공, `/api/`를 `api:8000`으로 전달, 유일한 호스트 공개 포트 |
-| `api` | FastAPI `/health`, 미디어 볼륨 공유. DB·Redis 환경변수는 준비됐지만 업무 API는 아직 없음 |
+| `api` | 인증·그룹·사진·방문·게임 FastAPI, 미디어 볼륨 공유 |
 | `db` | PostgreSQL/PostGIS, `db_data`에 DB 저장 |
 | `redis` | 작업 큐 서버, `redis_data`에 데이터 저장 |
 | `worker` | Redis 큐를 기다리는 RQ 워커, FFmpeg 설치, API와 `media_data` 공유 |

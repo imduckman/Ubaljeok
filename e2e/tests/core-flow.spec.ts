@@ -55,7 +55,7 @@ test('실제 API: 로그인 → 그룹 → 사진 → 지도·지갑 → 건물 
 
   await page.getByRole('button', { name: /^건물 구매\s*100$/ }).click()
   const purchaseResponse = page.waitForResponse(r => r.url().endsWith('/api/game/buildings/purchase') && r.request().method() === 'POST')
-  await page.getByRole('button', { name: '구매', exact: true }).click()
+  await page.getByRole('button', { name: /^구매(?:하기)?$/ }).click()
   const purchase = await purchaseResponse
   expect(purchase.status()).toBe(201)
   expect(await purchase.json()).toMatchObject({ walletBalance: 0, property: { ownerGroupId: groupId, level: 'building' } })
