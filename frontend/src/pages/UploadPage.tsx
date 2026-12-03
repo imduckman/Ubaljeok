@@ -141,7 +141,7 @@ function GroupPhotoUpload({ groupId, groupName }: { groupId: number; groupName: 
 
             {invalidCount > 0 && phase === 'selecting' ? (
               <p className={styles.invalidNote} role="alert">
-                빨간 표시 {invalidCount}장은 JPEG가 아니거나 너무 커서 빠져요.
+                빨간 표시 {invalidCount}장은 지원하지 않는 형식이거나 너무 커서 빠져요.
               </p>
             ) : null}
 

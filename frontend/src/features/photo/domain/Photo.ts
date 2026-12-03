@@ -2,6 +2,8 @@
 import type { Settlement } from '../../wallet/domain/Wallet'
 
 export const MAX_PHOTOS_PER_UPLOAD = 10
+export const PHOTO_ACCEPT = 'image/jpeg,image/png,image/webp,.jpg,.jpeg,.png,.webp'
+export const UNSUPPORTED_PHOTO_MESSAGE = 'JPEG·PNG·WebP 정지 사진만 올릴 수 있어요'
 const configuredUploadMb = Number(import.meta.env.VITE_MAX_UPLOAD_MB ?? 15)
 export const MAX_UPLOAD_MB = Number.isInteger(configuredUploadMb) && configuredUploadMb >= 1 && configuredUploadMb <= 1024 ? configuredUploadMb : 15
 const MAX_UPLOAD_BYTES = MAX_UPLOAD_MB * 1024 * 1024
@@ -51,8 +53,9 @@ export interface UploadPhotoRequest {
 /** 올리기 전에 브라우저에서 바로 걸러낼 수 있는 문제 */
 export function validatePhotoFile(file: File): string | null {
   const name = file.name.toLowerCase()
-  const isJpeg = file.type === 'image/jpeg' || name.endsWith('.jpg') || name.endsWith('.jpeg')
-  if (!isJpeg) return 'JPEG 사진만 올릴 수 있어요'
+  const supported = ['image/jpeg', 'image/png', 'image/webp'].includes(file.type)
+    || ['.jpg', '.jpeg', '.png', '.webp'].some(extension => name.endsWith(extension))
+  if (!supported) return UNSUPPORTED_PHOTO_MESSAGE
   if (file.size > MAX_UPLOAD_BYTES) return `${MAX_UPLOAD_MB}MB보다 큰 사진은 올릴 수 없어요`
   return null
 }

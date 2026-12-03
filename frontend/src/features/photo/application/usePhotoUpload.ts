@@ -1,10 +1,10 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { uploadPhoto } from '../../../api/endpoints/photos'
 import { ApiError, getErrorMessage } from '../../../shared/types/api'
-import { MAX_PHOTOS_PER_UPLOAD, validatePhotoFile, type UploadPhotoResponse } from '../domain/Photo'
+import { MAX_PHOTOS_PER_UPLOAD, UNSUPPORTED_PHOTO_MESSAGE, validatePhotoFile, type UploadPhotoResponse } from '../domain/Photo'
 
 /**
- * ready: 올릴 준비됨 / invalid: 올리기 전에 걸러짐(JPEG 아님 등) / uploading: 올리는 중
+ * ready: 올릴 준비됨 / invalid: 올리기 전에 걸러짐(지원하지 않는 형식 등) / uploading: 올리는 중
  * done: 올림 / needsRegion: 위치가 없어 동네를 골라야 함 / failed: 실패
  */
 export type UploadItemStatus = 'ready' | 'invalid' | 'uploading' | 'done' | 'needsRegion' | 'failed'
@@ -47,7 +47,7 @@ function toFailedState(error: unknown): Pick<UploadItem, 'status' | 'message' | 
       case 'DUPLICATE_PHOTO':
         return { status: 'failed', message: '이미 이 그룹에 올린 사진이에요', retryable: false }
       case 'UNSUPPORTED_FORMAT':
-        return { status: 'failed', message: 'JPEG 사진만 올릴 수 있어요', retryable: false }
+        return { status: 'failed', message: UNSUPPORTED_PHOTO_MESSAGE, retryable: false }
       case 'FILE_TOO_LARGE':
         return { status: 'failed', message: '사진 용량이 너무 커요', retryable: false }
       case 'NOT_GROUP_MEMBER':

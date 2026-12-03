@@ -24,7 +24,7 @@ _GPS_LAT_REF, _GPS_LAT, _GPS_LON_REF, _GPS_LON = 1, 2, 3, 4
 
 
 class UnsupportedImageError(Exception):
-    """JPEG가 아니거나 열 수 없는 파일."""
+    """지원하지 않는 형식·움직이는 이미지 또는 열 수 없는 파일."""
 
 
 @dataclass(frozen=True)
@@ -84,19 +84,25 @@ def _parse_gps(exif: Image.Exif) -> tuple[float | None, float | None]:
 
 def process_upload(raw: bytes) -> ProcessedPhoto:
     try:
-        image = Image.open(io.BytesIO(raw))
-        if image.format != "JPEG":
-            raise UnsupportedImageError
-        exif = image.getexif()
-        taken_at = _parse_taken_at(exif)
-        lat, lon = _parse_gps(exif)
+        with Image.open(io.BytesIO(raw)) as source:
+            # 확장자·Content-Type 대신 실제 디코더 판정을 사용한다.
+            if source.format not in {"JPEG", "PNG", "WEBP"} or getattr(source, "is_animated", False):
+                raise UnsupportedImageError
+            source.load()  # PNG의 뒤쪽 EXIF 청크까지 읽은 뒤 촬영 정보를 추출한다.
+            exif = source.getexif()
+            taken_at = _parse_taken_at(exif)
+            lat, lon = _parse_gps(exif)
 
-        image = ImageOps.exif_transpose(image)  # 회전 정보를 실제 픽셀에 반영
-        if image.mode not in ("RGB", "L"):
-            image = image.convert("RGB")
-        out = io.BytesIO()
-        # exif·icc 등을 넘기지 않으므로 정제본에는 GPS를 포함한 메타데이터가 남지 않는다
-        image.save(out, format="JPEG", quality=90, optimize=True)
+            image = ImageOps.exif_transpose(source)  # 회전 정보를 실제 픽셀에 반영
+            if image.mode in ("RGBA", "LA") or "transparency" in image.info:
+                rgba = image.convert("RGBA")
+                image = Image.new("RGB", rgba.size, "white")
+                image.paste(rgba, mask=rgba.getchannel("A"))
+            elif image.mode not in ("RGB", "L"):
+                image = image.convert("RGB")
+            out = io.BytesIO()
+            # 저장·다운로드·영상 입력 계약은 기존 메타데이터 없는 JPEG를 유지한다.
+            image.save(out, format="JPEG", quality=90, optimize=True)
     except (UnidentifiedImageError, OSError, Image.DecompressionBombError, SyntaxError, ValueError, EOFError) as exc:
         raise UnsupportedImageError from exc
 

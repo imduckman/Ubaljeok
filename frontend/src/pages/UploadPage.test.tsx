@@ -62,13 +62,24 @@ describe('UploadPage', () => {
     expect(screen.getByRole('link', { name: '밥친구들에 올려요, 그룹 바꾸기' }).getAttribute('href')).toBe('/groups')
   })
 
-  it('JPEG가 아닌 사진은 빼고 올릴 장수를 센다', () => {
+  it('PNG와 WebP를 업로드 대기열에 추가한다', () => {
     const { container } = renderPage()
     const input = container.querySelector('input[type="file"]') as HTMLInputElement
-    fireEvent.change(input, { target: { files: [jpeg('a.jpg'), new File(['x'], 'b.png', { type: 'image/png' })] } })
+    fireEvent.change(input, { target: { files: [
+      new File(['png'], 'a.png', { type: 'image/png' }),
+      new File(['webp'], 'b.webp', { type: 'image/webp' }),
+    ] } })
+    expect(screen.getByRole('button', { name: '2장 올리기' })).toBeTruthy()
+    expect(screen.queryByRole('alert')).toBeNull()
+  })
+
+  it('지원하지 않는 사진은 빼고 올릴 장수를 센다', () => {
+    const { container } = renderPage()
+    const input = container.querySelector('input[type="file"]') as HTMLInputElement
+    fireEvent.change(input, { target: { files: [jpeg('a.jpg'), new File(['x'], 'b.heic', { type: 'image/heic' })] } })
 
     expect(screen.getByRole('button', { name: '1장 올리기' })).toBeTruthy()
-    expect(screen.getByRole('alert').textContent).toContain('1장은 JPEG가 아니거나')
+    expect(screen.getByRole('alert').textContent).toContain('1장은 지원하지 않는 형식이거나')
   })
 
   it('올리면 동네 결과를 보여주고, 위치 없는 사진은 동네를 고르게 한다', async () => {

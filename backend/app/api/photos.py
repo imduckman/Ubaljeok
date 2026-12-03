@@ -138,7 +138,7 @@ def upload_photo(
     try:
         processed = process_upload(raw)
     except UnsupportedImageError:
-        raise AppError(415, "UNSUPPORTED_FORMAT", "JPEG 사진만 올릴 수 있어요.") from None
+        raise AppError(415, "UNSUPPORTED_FORMAT", "JPEG·PNG·WebP 정지 사진만 올릴 수 있어요.") from None
 
     # 이미지 처리 중 탈퇴·삭제됐을 수 있으므로 쓰기 잠금 아래서 권한을 다시 확인한다.
     ensure_group_member(db, group_id, user.id, for_update=True)

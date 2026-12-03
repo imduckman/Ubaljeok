@@ -8,13 +8,16 @@ describe('validatePhotoFile', () => {
     expect(validatePhotoFile(fileOf('b.JPEG', ''))).toBeNull()
   })
 
-  it('JPEG가 아니면 막는다', () => {
-    expect(validatePhotoFile(fileOf('a.png', 'image/png'))).toBe('JPEG 사진만 올릴 수 있어요')
-    expect(validatePhotoFile(fileOf('a.heic', 'image/heic'))).toBe('JPEG 사진만 올릴 수 있어요')
+  it.each([['a.png', 'image/png'], ['b.webp', 'image/webp'], ['c.PNG', ''], ['d.WEBP', '']])('지원 사진 %s는 통과시킨다', (name, type) => {
+    expect(validatePhotoFile(fileOf(name, type))).toBeNull()
   })
 
-  it('15MB보다 크면 막는다', () => {
-    expect(validatePhotoFile(fileOf('big.jpg', 'image/jpeg', 15 * 1024 * 1024 + 1))).toBe('15MB보다 큰 사진은 올릴 수 없어요')
+  it.each([['a.heic', 'image/heic'], ['b.heif', 'image/heif'], ['c.gif', 'image/gif'], ['d.svg', 'image/svg+xml']])('지원하지 않는 %s는 막는다', (name, type) => {
+    expect(validatePhotoFile(fileOf(name, type))).toBe('JPEG·PNG·WebP 정지 사진만 올릴 수 있어요')
+  })
+
+  it.each([['big.jpg', 'image/jpeg'], ['big.png', 'image/png'], ['big.webp', 'image/webp']])('15MB보다 큰 %s는 막는다', (name, type) => {
+    expect(validatePhotoFile(fileOf(name, type, 15 * 1024 * 1024 + 1))).toBe('15MB보다 큰 사진은 올릴 수 없어요')
   })
 })
 

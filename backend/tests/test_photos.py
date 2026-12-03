@@ -229,9 +229,9 @@ def test_photo_without_taken_at_is_not_eligible(member: tuple[TestClient, int]) 
     assert body["visit"]["visitDate"] == datetime.now(KST).date().isoformat()
 
 
-def test_non_jpeg_is_rejected(member: tuple[TestClient, int]) -> None:
+def test_unsupported_image_is_rejected(member: tuple[TestClient, int]) -> None:
     client, group_id = member
-    res = upload(client, group_id, make_jpeg(fmt="PNG"), filename="photo.png")
+    res = upload(client, group_id, make_jpeg(fmt="BMP"), filename="photo.jpg")
     assert res.status_code == 415
     assert res.json()["error"]["code"] == "UNSUPPORTED_FORMAT"
 
