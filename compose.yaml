@@ -1,8 +1,12 @@
 services:
   nginx:
+    environment:
+      MAX_UPLOAD_MB: ${MAX_UPLOAD_MB:-15}
     build:
       context: .
       dockerfile: infra/nginx/Dockerfile
+      args:
+        MAX_UPLOAD_MB: ${MAX_UPLOAD_MB:-15}
     depends_on:
       api:
         condition: service_healthy
@@ -20,6 +24,7 @@ services:
       DATABASE_URL: ${DATABASE_URL}
       REDIS_URL: ${REDIS_URL}
       MEDIA_ROOT: /app/media
+      MAX_UPLOAD_MB: ${MAX_UPLOAD_MB:-15}
     depends_on:
       db:
         condition: service_healthy

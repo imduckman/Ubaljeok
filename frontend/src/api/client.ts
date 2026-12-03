@@ -25,8 +25,10 @@ export async function request<T>(path: string, init: RequestInit = {}): Promise<
 
   if (!response.ok) {
     const body = (await response.json().catch(() => ({}))) as ErrorBody
-    const message = body.error?.message ?? body.detail ?? '요청을 처리하지 못했어요.'
-    throw new ApiError(response.status, body.error?.code ?? 'UNKNOWN', message)
+    const fallbackCode = response.status === 413 ? 'FILE_TOO_LARGE' : 'UNKNOWN'
+    const fallbackMessage = response.status === 413 ? '사진 크기가 허용 범위를 넘었어요.' : '요청을 처리하지 못했어요.'
+    const message = typeof body.error?.message === 'string' ? body.error.message : typeof body.detail === 'string' ? body.detail : fallbackMessage
+    throw new ApiError(response.status, body.error?.code ?? fallbackCode, message)
   }
 
   if (response.status === 204) return undefined as T
