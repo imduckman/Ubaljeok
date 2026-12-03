@@ -91,8 +91,9 @@ export interface CreateDiaryJobRequest {
   /** 영상 제목 */
   caption?: string
   music?: DiaryMusic
-  /** 실제 AI 모드에서 대표 사진·프롬프트 외부 전송 동의 */
+  /** 실제 AI 모드에서 선택한 사진 전체와 장면 설명의 외부 전송 동의 */
   externalShareAccepted?: boolean
+  externalShareScope?: 'all_photos'
 }
 
 /** 실패·오류 코드 → 화면 문구 (API.md 영상 일기 오류 표, worker errorCode) */

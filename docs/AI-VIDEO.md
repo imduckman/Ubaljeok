@@ -8,7 +8,7 @@
 - `/diary`: 그룹 사진 3–5장 선택, 순서·대표 사진·스타일·프롬프트·자막·배경음, 동의, 작업 상태, 재개, 그룹 내 영상 재생·삭제.
 - DB 작업 원장 → Redis/RQ → 제공자 상태 조회 → FFmpeg → 공유 볼륨에 MP4 저장. DB 마이그레이션 `0006_video_jobs`.
 - Mock은 정지 사진 편집 영상이며 UI에 **테스트 영상**으로 표시한다. AI가 만든 영상이라고 표시하지 않는다. API 키 없이 실제 MP4·자막·배경음·재생까지 점검할 수 있다.
-- 실제 모드는 Higgsfield 또는 MonoRouter 중 환경변수로 **하나만** 선택한다. 대표 사진 한 장만 AI로 움직이고 나머지는 선택 순서대로 이어 붙이며, 스타일에 따라 사진 컷 길이와 영상 필터가 달라진다. 모든 사진을 AI로 생성하는 기능은 포함하지 않는다.
+- 새 실제 작업은 OpenRouter·Seedance로 선택 사진 전체를 순서대로 참고하는 세로 15초 영상 한 편을 요청한다. 기존 작업은 당시 적용한 전송 범위를 보존한다.
 - 출력: 720×1280 / 30fps / H.264 / yuv420p / MP4 faststart, 배경음 선택 시 AAC. 제공자 음성은 사용하지 않는다. 기본 배경음은 직접 합성한 단순 테스트 음이다. 상업 음원은 포함하지 않는다.
 
 ## 기본 실행: 비용 없는 테스트
@@ -27,7 +27,7 @@ docker compose -f compose.yaml -f compose.arm64.yaml up -d --build
 
 API와 worker는 같은 `media_data` 볼륨, 같은 DB·Redis·영상 설정을 사용한다. DB·Redis·사진·영상은 컨테이너 재시작 후에도 유지된다. `down -v`는 데이터를 지우므로 평소에는 사용하지 않는다.
 
-## MonoGPT 크레딧으로 Seedance 연결
+## 기존 작업 호환용 MonoRouter 연결
 
 2026-12-02 공식 MonoRouter 로그인 화면 Docs에서 확인했다. MonoGPT 웹 스튜디오와 API를 구분한다. MonoRouter API 사용량은 MonoGPT 크레딧으로 관리된다. 계정별 API 모델 허용·플랜·차감 단가는 실제 발급 화면과 사용 통계에서 확인해야 한다. 보유 크레딧을 원화로 간주하거나 생성 가능 편수를 추산하지 않는다.
 
@@ -103,7 +103,7 @@ npm run build
 
 개인 MonoRouter 키의 발급 화면에는 크레딧 한도 입력란이 없다. 같은 콘솔의 OpenRouter 발급 탭에서는 맞춤 금액 $15를 입력하면 잔액 30,000크레딧 차감과 $15 한도의 별도 키를 미리 보여 준다. 실제 발급은 별도 승인 후 진행한다.
 
-로컬 .env에 VIDEO_PROVIDER=openrouter와 OPENROUTER_API_KEY를 설정한다. 키는 개인 로컬 비밀 설정에만 둔다. OpenRouter에만 정제 JPEG를 요청의 첫 프레임으로 직접 첨부한다. 이 경로는 공개 HTTPS 주소가 필요 없다. 생성 직전에 OpenRouter의 키 조회 API로 $15 이하 한도와 한도 자동 갱신 비활성화를 확인한다. 키 조회 실패나 한도 불일치 시 생성 요청을 보내지 않는다. 모델은 Seedance 2.0 Fast, 시작 프레임 1장, 480p, 4초 무음으로 고정한다. 결과 조회와 인증 다운로드는 OpenRouter 고정 주소만 사용한다. 로컬 예산 보호 설정도 적용된다.
+로컬 .env에 VIDEO_PROVIDER=openrouter와 OPENROUTER_API_KEY를 설정한다. 키는 개인 로컬 비밀 설정에만 둔다. OpenRouter에만 정제 JPEG 3–5장을 `input_references`로 직접 첨부한다. 화면에서 사진 전체와 연출 문구의 전송 동의를 확인한다. 이 경로는 공개 HTTPS 주소가 필요 없다. 생성 직전에 OpenRouter의 키 조회 API로 $15 이하 한도와 한도 자동 갱신 비활성화를 확인한다. 키 조회 실패나 한도 불일치 시 생성 요청을 보내지 않는다. 모델은 Seedance 2.0 Fast, 참고 사진 3–5장, 720p, 15초 무음으로 고정한다. 결과 조회와 인증 다운로드는 OpenRouter 고정 주소만 사용한다. 로컬 예산 보호 설정도 적용된다.
 
 - [영상 API](https://openrouter.ai/docs/guides/overview/multimodal/video-generation)
 - [키 한도 조회 API](https://openrouter.ai/docs/api/api-reference/api-keys/get-current-key)
@@ -120,3 +120,5 @@ PYTHONPATH=backend python scripts/generate_story_video.py ./story.mp4 \
 ```
 
 `--submit`은 유료 요청 한 건을 제출한다. 제공자 측 한도가 $15 이하이며 재설정되지 않는 키만 허용한다. 중단 후에는 출력된 작업 ID를 `--resume JOB_ID`에 전달하여 기존 영상만 조회한다.
+
+멀티 레퍼런스 요청은 15초 720p 단가를 기준으로 `VIDEO_REQUEST_COST_KRW`를 다시 확인한 후 실제 모드를 켠다. 키 한도 검사는 유지된다.

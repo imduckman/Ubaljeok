@@ -150,3 +150,43 @@ def test_openrouter_checks_hard_key_limit_before_submission(monkeypatch, tmp_pat
     with pytest.raises(VideoError, match="DOWNLOAD_FAILED"):
         provider.download_result("https://other.invalid/clip.mp4", target)
     assert paths == ["/api/v1/key", "/api/v1/videos", "/api/v1/videos/job-123", "/api/v1/videos/job-123/content"]
+
+
+def test_openrouter_story_submits_every_photo_in_one_request(tmp_path, monkeypatch):
+    import base64
+    import io
+    import json
+
+    from PIL import Image
+
+    from app.services.video_config import OPENROUTER_MODEL
+    from app.services.video_provider import OpenRouterProvider
+
+    provider = OpenRouterProvider(VideoSettings(model=OPENROUTER_MODEL))
+    photos = []
+    for index in range(5):
+        photo = tmp_path / f"{index}.jpg"
+        exif = Image.Exif()
+        exif[0x010F] = "camera metadata"
+        Image.new("RGB", (32 + index, 32)).save(photo, exif=exif)
+        photos.append(photo)
+    payloads = []
+
+    def handle(request):
+        if request.url.path == "/api/v1/key":
+            return httpx.Response(200, json={"data": {"limit": 15, "limit_reset": None}})
+        payloads.append(json.loads(request.content))
+        return httpx.Response(202, json={"id": "story-1"})
+
+    monkeypatch.setattr(provider, "_client", lambda: httpx.Client(transport=httpx.MockTransport(handle)))
+    assert provider.submit_story(photos, "funny", "A dancing duck") == "story-1"
+    assert len(payloads) == 1
+    payload = payloads[0]
+    assert payload["duration"] == 15
+    assert "@Image5" in payload["prompt"] and "A dancing duck" in payload["prompt"]
+    assert "frame_images" not in payload
+    assert len(payload["input_references"]) == 5
+    for index, ref in enumerate(payload["input_references"]):
+        with Image.open(io.BytesIO(base64.b64decode(ref["image_url"]["url"].split(",", 1)[1]))) as image:
+            assert image.width == 32 + index
+            assert not image.getexif()

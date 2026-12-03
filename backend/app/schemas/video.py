@@ -11,6 +11,7 @@ class VideoCreate(ApiModel):
     caption: str = ""
     music: Literal["off", "default"] = "off"
     external_share_accepted: bool = False
+    external_share_scope: Literal["all_photos"] | None = None
 
     @field_validator("photo_ids", mode="before")
     @classmethod

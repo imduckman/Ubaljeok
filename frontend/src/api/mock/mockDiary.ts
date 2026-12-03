@@ -133,8 +133,8 @@ export const mockDiaryServer = {
 
   async createJob(body: CreateDiaryJobRequest): Promise<DiaryJob> {
     await delay()
-    const { groupId, photoIds, representativePhotoId, style, prompt, caption, music, externalShareAccepted } = body
-    if (mockDiaryConfig.externalShareRequired && !externalShareAccepted) {
+    const { groupId, photoIds, representativePhotoId, style, prompt, caption, music, externalShareAccepted, externalShareScope } = body
+    if (mockDiaryConfig.externalShareRequired && (!externalShareAccepted || externalShareScope !== 'all_photos')) {
       throw new ApiError(422, 'VIDEO_CONSENT_REQUIRED', '외부 전송 동의가 필요해요.')
     }
     if ([...jobs.values()].some(({ job }) => job.groupId === groupId && isActive(job))) {

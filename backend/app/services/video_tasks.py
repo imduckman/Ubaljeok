@@ -48,6 +48,7 @@ def run_video_job(job_id: int, *, session_factory=None, media_root: Path | None 
                     shutil.copyfile(storage.resolve(root, photos[photo_id].file_path), target)
                     ordered.append(target)
                 representative = job.photo_ids.index(job.representative_photo_id)
+                all_references = job.all_photo_references
                 style, prompt, caption, music = job.style, job.prompt, job.caption, job.music
                 group_id, mode = job.group_id, job.mode
                 provider_id = job.provider_job_id
@@ -81,7 +82,10 @@ def run_video_job(job_id: int, *, session_factory=None, media_root: Path | None 
                         db.commit()
                     if isinstance(provider, MonoRouterProvider):
                         provider.photo_url = input_url(config, job_id, started_at)
-                    provider_id = provider.submit(ordered[representative], style, prompt, job_id)
+                    if all_references:
+                        provider_id = provider.submit_story(ordered, style, prompt)
+                    else:
+                        provider_id = provider.submit(ordered[representative], style, prompt, job_id)
                     with factory() as db:
                         job = db.get(VideoJob, job_id)
                         if job is None:
@@ -116,7 +120,10 @@ def run_video_job(job_id: int, *, session_factory=None, media_root: Path | None 
                     return
                 job.status = "editing"
                 db.commit()
-            result = edit_diary(ordered, representative, ai_clip, caption, music, directory, style=style)
+            result = edit_diary(
+                ordered, representative, ai_clip, caption, music, directory,
+                style=style, whole_story=all_references,
+            )
             with factory() as db:
                 # 그룹 삭제와 최종 publish를 직렬화. 삭제된 그룹의 파일을 재생성하지 않는다.
                 lock_game_write(db)

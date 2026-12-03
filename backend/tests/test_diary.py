@@ -7,7 +7,7 @@ from app.core.db import get_db
 from app.main import app
 from app.models.video import VideoBudget, VideoJob
 from app.services.storage import get_media_root
-from app.services.video_config import VideoSettings, get_video_settings
+from app.services.video_config import OPENROUTER_MODEL, VideoSettings, get_video_settings
 from app.services.video_queue import get_video_enqueue
 from app.services.video_tasks import run_video_job
 from app.services.video_edit import probe
@@ -117,19 +117,21 @@ def test_cross_group_and_anonymous(diary, make_client, login):
 
 def test_consent_and_persistent_budget(diary):
     client, group, ids, _ = diary
-    config = VideoSettings(provider='higgsfield', enabled=True, key='test-not-real', budget_krw=2000, request_cost_krw=1500)
+    config = VideoSettings(provider='openrouter', model=OPENROUTER_MODEL, enabled=True, key='test-not-real', budget_krw=2000, request_cost_krw=1500)
     app.dependency_overrides[get_video_settings] = lambda: replace(config, key='')
     assert create(client, body(group, ids)).status_code == 503
     app.dependency_overrides[get_video_settings] = lambda: config
     assert create(client, body(group, ids)).json()['error']['code'] == 'VIDEO_CONSENT_REQUIRED'
-    response = create(client, body(group, ids, externalShareAccepted=True))
+    assert create(client, body(group, ids, externalShareAccepted=True)).json()['error']['code'] == 'VIDEO_CONSENT_REQUIRED'
+    response = create(client, body(group, ids, externalShareAccepted=True, externalShareScope='all_photos'))
     assert response.status_code == 202
     job_id = response.json()['job']['id']
+    assert with_db(lambda db: db.get(VideoJob, job_id).all_photo_references)
     def fail(db):
         job = db.get(VideoJob, job_id); job.status = 'failed'; job.error_code = 'PROVIDER_REJECTED'; db.commit()
     with_db(fail)
     assert client.delete(f'/diary/jobs/{job_id}').status_code == 204
-    assert create(client, body(group, ids, externalShareAccepted=True)).status_code == 429
+    assert create(client, body(group, ids, externalShareAccepted=True, externalShareScope='all_photos')).status_code == 429
     assert with_db(lambda db: db.get(VideoBudget, 1).committed_krw) == 1500
 
 def test_queue_failure_is_persisted(diary):
@@ -214,14 +216,14 @@ def test_short_lived_representative_input_route(diary, make_client):
     config = VideoSettings(provider='monorouter', enabled=True, key='not-real', model=MONOROUTER_MODEL,
                            public_base_url='https://app.example', input_signing_key='a'*32,
                            budget_krw=2000, request_cost_krw=1000)
+    response = create(client, body(group, ids))
     app.dependency_overrides[get_video_settings] = lambda:config
-    response = create(client, body(group, ids, externalShareAccepted=True))
     assert response.status_code == 202, response.text
     assert 'signature' not in response.text and 'provider-input' not in response.text
     job_id = response.json()['job']['id']
     started = datetime.now(UTC)
     def set_started(db):
-        job=db.get(VideoJob,job_id); job.status='generating'; job.submission_started_at=started; db.commit()
+        job=db.get(VideoJob,job_id); job.mode='real'; job.provider='monorouter'; job.status='generating'; job.submission_started_at=started; db.commit()
     with_db(set_started)
     # Deliberately no session: only the signed, unexpired representative input is accessible.
     other=make_client()
@@ -245,13 +247,14 @@ def test_worker_preserves_uncertain_submit_after_recovery(diary, monkeypatch):
     import app.services.video_tasks as tasks
     from sqlalchemy.orm import Session
     client, group, ids, _ = diary
-    config = VideoSettings(provider='higgsfield',enabled=True,key='test',budget_krw=2000,request_cost_krw=1000)
+    config = VideoSettings(provider='openrouter',model=OPENROUTER_MODEL,enabled=True,key='test',budget_krw=2000,request_cost_krw=1000)
     app.dependency_overrides[get_video_settings] = lambda:config
     monkeypatch.setattr(tasks,'get_video_settings',lambda:config)
-    job_id=create(client,body(group,ids,externalShareAccepted=True)).json()['job']['id']
+    job_id=create(client,body(group,ids,photoIds=ids,externalShareAccepted=True,externalShareScope='all_photos')).json()['job']['id']
     calls=[]
     class LostResponse:
-        def submit(self,*args):
+        def submit_story(self,photos,style,prompt):
+            assert [photo.name for photo in photos] == [f'photo-{i}.jpg' for i in range(5)]
             calls.append('submit')
             raise VideoError('PROVIDER_SUBMIT_UNKNOWN')
     def factory():

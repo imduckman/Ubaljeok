@@ -42,7 +42,7 @@ export function DiaryPhotoPicker({ photos, selectedIds, representativeId, onTogg
       {selectedPhotos.length > 0 ? (
         <div className={styles.coverBox}>
           <p className={styles.coverTitle}>대표 사진</p>
-          <p className={styles.coverHint}>대표 사진만 AI로 움직이고, 나머지는 고른 순서대로 이어 붙여요.</p>
+          <p className={styles.coverHint}>대표 사진은 진행 화면에 표시돼요. 고른 사진은 모두 이야기의 참고가 돼요.</p>
           <div className={styles.coverRow} role="radiogroup" aria-label="대표 사진 고르기">
             {selectedPhotos.map((photo, index) => {
               const isCover = photo.id === representativeId

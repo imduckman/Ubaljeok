@@ -120,6 +120,7 @@ function VideoDiary({ groupId, groupName }: { groupId: number; groupName: string
 
   // 누른 순서가 영상 순서. 처음 고른 사진이 대표가 되고, 대표를 빼면 다음 사진이 대표가 된다.
   const toggle = (photoId: number) => {
+    setConsented(false)
     setSelection((current) => {
       if (current.ids.includes(photoId)) {
         const ids = current.ids.filter((id) => id !== photoId)
@@ -152,7 +153,7 @@ function VideoDiary({ groupId, groupName }: { groupId: number; groupName: string
       prompt: trimmedPrompt || undefined,
       caption: trimmedCaption || undefined,
       music,
-      ...(needsConsent ? { externalShareAccepted: consented } : {}),
+      ...(needsConsent ? { externalShareAccepted: consented, externalShareScope: 'all_photos' } : {}),
     })
   }
 
@@ -371,7 +372,7 @@ function VideoDiary({ groupId, groupName }: { groupId: number; groupName: string
             <h2 id="diary-style" className={styles.sectionTitle}>
               스타일
             </h2>
-            <StylePicker value={style} onChange={setStyle} />
+            <StylePicker value={style} onChange={(value) => { setStyle(value); setConsented(false) }} />
           </section>
 
           {/* 고르지 않아도 되는 것들은 접어 둬서 한 화면에서 끝낼 수 있게 한다 */}
@@ -410,7 +411,7 @@ function VideoDiary({ groupId, groupName }: { groupId: number; groupName: string
                   <label htmlFor={promptId} className={styles.fieldLabel}>
                     어떤 장면을 만들까요?
                   </label>
-                  <p className={styles.fieldNote}>영상에 글씨로 나오지 않고, 대표 사진을 어떻게 움직일지 AI에게 알려줘요.</p>
+                  <p className={styles.fieldNote}>영상에 글씨로 나오지 않고, 선택한 사진을 어떤 이야기로 이어갈지 AI에게 알려줘요.</p>
                   <textarea
                     id={promptId}
                     className={styles.textarea}
@@ -418,7 +419,7 @@ function VideoDiary({ groupId, groupName }: { groupId: number; groupName: string
                     maxLength={PROMPT_MAX_LENGTH}
                     placeholder={style === 'natural' ? '' : PROMPT_EXAMPLES[style]}
                     value={prompt}
-                    onChange={(event) => setPrompt(event.target.value)}
+                    onChange={(event) => { setPrompt(event.target.value); setConsented(false) }}
                   />
                   <span className={styles.textCount}>
                     {prompt.length}/{PROMPT_MAX_LENGTH}
@@ -458,7 +459,7 @@ function VideoDiary({ groupId, groupName }: { groupId: number; groupName: string
           {needsConsent ? (
             <label className={styles.consent}>
               <input type="checkbox" checked={consented} onChange={(event) => setConsented(event.target.checked)} />
-              <span>대표 사진과 장면 설명을 {config?.providerLabel ?? '외부 영상 서비스'}에 보내 영상을 만드는 데 동의해요.</span>
+              <span>선택한 사진 {selectedIds.length}장 전체와 장면 설명을 {config?.providerLabel ?? '외부 영상 서비스'}에 보내 영상을 만드는 데 동의해요.</span>
             </label>
           ) : null}
 

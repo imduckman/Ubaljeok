@@ -1,7 +1,5 @@
 """Generate one vertical Seedance story from reference photos, or resume a known job."""
 import argparse
-import base64
-import io
 import re
 import sys
 import time
@@ -9,22 +7,9 @@ from pathlib import Path
 
 import httpx
 from dotenv import load_dotenv
-from PIL import Image, ImageOps
 
 from app.services.video_config import OPENROUTER_MODEL, get_video_settings
 from app.services.video_provider import OpenRouterProvider, VideoError
-
-
-def image_reference(path: Path) -> dict:
-    with Image.open(path) as source:
-        image = ImageOps.exif_transpose(source).convert("RGB")
-        image.thumbnail((1200, 1200))
-        clean = Image.new("RGB", image.size)
-        clean.paste(image)
-        buffer = io.BytesIO()
-        clean.save(buffer, format="JPEG", quality=90)
-    encoded = base64.b64encode(buffer.getvalue()).decode("ascii")
-    return {"type": "image_url", "image_url": {"url": f"data:image/jpeg;base64,{encoded}"}}
 
 
 def main() -> None:
@@ -57,7 +42,7 @@ def main() -> None:
             response = client.post(provider.origin + "/api/v1/videos", json={
                 "model": OPENROUTER_MODEL,
                 "prompt": prompt,
-                "input_references": [image_reference(path) for path in args.reference],
+                "input_references": [provider.image_reference(path) for path in args.reference],
                 "duration": 15,
                 "resolution": "720p",
                 "aspect_ratio": "9:16",

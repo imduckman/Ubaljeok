@@ -67,7 +67,7 @@ def _queue(db, job, enqueue):
 @router.get("/config")
 def video_config(user: CurrentUser, config: Config):
     return {"mode": "mock" if config.provider == "mock" else "real",
-            "available": config.provider == "mock" or config.real_available,
+            "available": config.provider == "mock" or (config.provider == "openrouter" and config.real_available),
             "externalShareRequired": config.provider != "mock", "providerLabel": config.provider_label}
 
 
@@ -75,7 +75,7 @@ def video_config(user: CurrentUser, config: Config):
 def create_job(body: VideoCreate, user: CurrentUser, db: DbSession, config: Config,
                enqueue: Enqueue, idempotency_key: Annotated[UUID, Header(alias="Idempotency-Key")]):
     ensure_group_member(db, body.group_id, user.id, for_update=True)
-    fingerprint = hashlib.sha256(json.dumps(body.model_dump(), sort_keys=True).encode()).hexdigest()
+    fingerprint = hashlib.sha256(json.dumps(body.model_dump(exclude_none=True), sort_keys=True).encode()).hexdigest()
     old = db.scalar(select(VideoJob).where(VideoJob.group_id == body.group_id,
                     VideoJob.user_id == user.id, VideoJob.request_key == str(idempotency_key)))
     if old:
@@ -93,10 +93,10 @@ def create_job(body: VideoCreate, user: CurrentUser, db: DbSession, config: Conf
         raise AppError(422, "INVALID_VIDEO_INPUT", "현재 그룹에 저장된 사진을 선택해 주세요.")
     real = config.provider != "mock"
     if real:
-        if not config.real_available:
+        if config.provider != "openrouter" or not config.real_available:
             raise AppError(503, "VIDEO_UNAVAILABLE", "영상 제공자와 비용 설정이 준비되지 않았어요.")
-        if not body.external_share_accepted:
-            raise AppError(422, "VIDEO_CONSENT_REQUIRED", "대표 사진과 프롬프트의 외부 전송에 동의해 주세요.")
+        if not body.external_share_accepted or body.external_share_scope != "all_photos":
+            raise AppError(422, "VIDEO_CONSENT_REQUIRED", "선택한 사진 전체와 장면 설명의 외부 전송에 동의해 주세요.")
         budget = db.get(VideoBudget, 1)
         if budget is None:
             budget = VideoBudget(id=1, committed_krw=0)
@@ -106,7 +106,7 @@ def create_job(body: VideoCreate, user: CurrentUser, db: DbSession, config: Conf
         budget.committed_krw += config.request_cost_krw
     job = VideoJob(group_id=body.group_id, user_id=user.id, request_key=str(idempotency_key),
                    request_hash=fingerprint, photo_ids=body.photo_ids,
-                   representative_photo_id=body.representative_photo_id, style=body.style,
+                   representative_photo_id=body.representative_photo_id, all_photo_references=real, style=body.style,
                    prompt=body.prompt, caption=body.caption, music=body.music,
                    mode="real" if real else "mock", provider=config.provider, model=config.model if real else "mock",
                    cost_ceiling_krw=config.request_cost_krw if real else 0, status="queued")

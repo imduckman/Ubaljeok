@@ -1,5 +1,6 @@
 """Higgsfield REST: 정제 사진만 업로드, 제출 POST 자동 재시도 금지."""
 import base64
+import io
 import ipaddress
 import socket
 import time
@@ -7,6 +8,7 @@ from pathlib import Path
 from urllib.parse import urlparse
 from uuid import UUID
 import httpx
+from PIL import Image, ImageOps
 from app.services.video_config import VideoSettings
 
 BASE = "https://api.higgsfield.ai"
@@ -34,6 +36,15 @@ STYLE_PROMPTS = {
     ),
     "natural": "Preserve the original photograph and identities, with subtle lifelike movement.",
 }
+
+STORY_STYLE_PROMPTS = {
+    "drama": "Build an emotional arc with slow close-ups, held reactions and soft backlight.",
+    "animation": "Render an original hand-drawn 2D animated story with cel shading and expressive motion.",
+    "cinematic": "Create a short cinematic sequence with smooth camera moves, parallax and film lighting.",
+    "funny": "Build an absurd visual gag through escalation, reaction shots, and a clear final punchline.",
+    "natural": "Use lifelike movement and preserve the people, places, and mood of the photos.",
+}
+
 
 class VideoError(Exception):
     def __init__(self, code: str):
@@ -234,21 +245,57 @@ class OpenRouterProvider(HiggsfieldProvider):
         except (httpx.HTTPError, ValueError, KeyError, TypeError):
             raise VideoError("PROVIDER_REJECTED") from None
 
+    @staticmethod
+    def image_reference(path: Path) -> dict:
+        # 재인코딩하여 메타데이터를 제거하고 여러 장의 요청 크기를 제한한다.
+        with Image.open(path) as source:
+            image = ImageOps.exif_transpose(source).convert("RGB")
+            image.thumbnail((1200, 1200))
+            clean = Image.new("RGB", image.size)
+            clean.paste(image)
+            buffer = io.BytesIO()
+            clean.save(buffer, format="JPEG", quality=90)
+        encoded = base64.b64encode(buffer.getvalue()).decode("ascii")
+        return {"type": "image_url", "image_url": {"url": f"data:image/jpeg;base64,{encoded}"}}
+
+    def submit_story(self, photos: list[Path], style: str, prompt: str) -> str:
+        try:
+            references = [self.image_reference(photo) for photo in photos]
+        except OSError:
+            raise VideoError("PROVIDER_UPLOAD_FAILED") from None
+        shots = ", ".join(f"@Image{index}" for index in range(1, len(references) + 1))
+        direction = (
+            "Create one continuous fifteen-second vertical story. "
+            f"Use all reference photos as successive story beats in this order: {shots}. "
+            "Animate and connect each beat with motivated camera or scene transitions. "
+            "Keep recurring people, objects and locations visually consistent. "
+            "Use the references as visual guidance for moving scenes."
+        )
+        return self._submit({
+            "model": self.config.model,
+            "prompt": " ".join((direction, STORY_STYLE_PROMPTS[style], prompt)),
+            "input_references": references,
+            "duration": 15, "resolution": "720p", "aspect_ratio": "9:16", "generate_audio": False,
+        })
+
     def submit(self, photo: Path, style: str, prompt: str, job_id: int) -> str:
         try:
             encoded = base64.b64encode(photo.read_bytes()).decode("ascii")
         except OSError:
             raise VideoError("PROVIDER_UPLOAD_FAILED") from None
+        return self._submit({
+            "model": self.config.model,
+            "prompt": STYLE_PROMPTS[style] + " " + prompt,
+            "frame_images": [{"type": "image_url", "image_url": {"url": "data:image/jpeg;base64," + encoded},
+                              "frame_type": "first_frame"}],
+            "duration": 4, "resolution": "480p", "aspect_ratio": "9:16", "generate_audio": False,
+        })
+
+    def _submit(self, payload: dict) -> str:
         with self._client() as client:
             self._check_key(client)
             try:
-                response = client.post(self.origin + "/api/v1/videos", json={
-                    "model": self.config.model,
-                    "prompt": STYLE_PROMPTS[style] + " " + prompt,
-                    "frame_images": [{"type": "image_url", "image_url": {"url": "data:image/jpeg;base64," + encoded},
-                                      "frame_type": "first_frame"}],
-                    "duration": 4, "resolution": "480p", "aspect_ratio": "9:16", "generate_audio": False,
-                })
+                response = client.post(self.origin + "/api/v1/videos", json=payload)
                 if 400 <= response.status_code < 500 and response.status_code not in (408, 409):
                     raise VideoError("PROVIDER_REJECTED")
                 response.raise_for_status()

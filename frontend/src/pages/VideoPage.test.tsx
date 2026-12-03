@@ -126,7 +126,7 @@ describe('VideoPage', () => {
       expect(makeButton.disabled).toBe(false)
       fireEvent.click(makeButton)
       expect(await screen.findByText('영상 만들기가 아직 준비되지 않았어요.')).toBeTruthy()
-      expect(createJob).toHaveBeenCalledWith(expect.objectContaining({ externalShareAccepted: true }))
+      expect(createJob).toHaveBeenCalledWith(expect.objectContaining({ externalShareAccepted: true, externalShareScope: 'all_photos' }))
     } finally {
       mockDiaryConfig.externalShareRequired = false
       createJob.mockRestore()

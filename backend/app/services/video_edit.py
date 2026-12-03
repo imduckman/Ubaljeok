@@ -45,7 +45,7 @@ def probe(path: Path) -> dict:
 
 
 def edit_diary(photos: list[Path], representative_index: int, ai_clip: Path | None,
-               caption: str, music: str, directory: Path, *, style: str = "natural") -> Path:
+               caption: str, music: str, directory: Path, *, style: str = "natural", whole_story: bool = False) -> Path:
     deadline = time.monotonic() + 180
     def encode(args):
         remaining = deadline - time.monotonic()
@@ -55,17 +55,23 @@ def edit_diary(photos: list[Path], representative_index: int, ai_clip: Path | No
     scale = "scale=720:1280:force_original_aspect_ratio=decrease,pad=720:1280:(ow-iw)/2:(oh-ih)/2:color=0xfaf7ef,setsar=1,fps=30,format=yuv420p"
     look = STYLE_FILTERS.get(style)
     video_filter = f"{scale},{look},setsar=1,format=yuv420p" if look else scale
-    for index, photo in enumerate(photos):
-        animated = index == representative_index and ai_clip is not None
-        inputs = ["-i", str(ai_clip)] if animated else ["-loop", "1", "-i", str(photo)]
-        length = ("3" if style == "funny" else "5") if index == representative_index else PHOTO_LENGTHS.get(style, "2")
-        encode([*inputs, "-t", length, "-vf", video_filter,
-                    "-an", "-c:v", "libx264", "-preset", "ultrafast", "-threads", "1",
-                    str(directory / f"segment-{index}.mp4")])
-    concat = directory / "segments.txt"
-    concat.write_text("\n".join(f"file 'segment-{i}.mp4'" for i in range(len(photos))))
     joined = directory / "joined.mp4"
-    encode(["-f", "concat", "-safe", "1", "-i", str(concat), "-c", "copy", str(joined)])
+    if whole_story:
+        if ai_clip is None:
+            raise VideoError("EDIT_FAILED")
+        encode(["-i", str(ai_clip), "-vf", scale, "-an", "-c:v", "libx264",
+                "-preset", "ultrafast", "-threads", "1", str(joined)])
+    else:
+        for index, photo in enumerate(photos):
+            animated = index == representative_index and ai_clip is not None
+            inputs = ["-i", str(ai_clip)] if animated else ["-loop", "1", "-i", str(photo)]
+            length = ("3" if style == "funny" else "5") if index == representative_index else PHOTO_LENGTHS.get(style, "2")
+            encode([*inputs, "-t", length, "-vf", video_filter,
+                        "-an", "-c:v", "libx264", "-preset", "ultrafast", "-threads", "1",
+                        str(directory / f"segment-{index}.mp4")])
+        concat = directory / "segments.txt"
+        concat.write_text("\n".join(f"file 'segment-{i}.mp4'" for i in range(len(photos))))
+        encode(["-f", "concat", "-safe", "1", "-i", str(concat), "-c", "copy", str(joined)])
     duration = float(probe(joined)["format"]["duration"])
     inputs = ["-i", str(joined)]
     output = directory / "result.mp4"

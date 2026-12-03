@@ -495,7 +495,7 @@ MapLibre에서 쓰는 수원시 행정동 경계입니다. 응답은 `applicatio
 }
 ```
 
-사진 3–5장, 중복 없음, 대표 사진은 선택 사진 중 하나, 모두 같은 그룹. style은 `drama/animation/cinematic/funny` (기존 `natural`도 호환). prompt·caption은 공백 정리 후 각각 0–200자·0–80자, 생략 시 빈 문자열. music은 `off/default`, 기본 off. 실제 모드는 외부 전송 동의 필수.
+사진 3–5장, 중복 없음, 대표 사진은 선택 사진 중 하나, 모두 같은 그룹. style은 `drama/animation/cinematic/funny` (기존 `natural`도 호환). prompt·caption은 공백 정리 후 각각 0–200자·0–80자, 생략 시 빈 문자열. music은 `off/default`, 기본 off. 실제 모드는 OpenRouter·Seedance를 사용한다. `externalShareAccepted: true`와 `externalShareScope: "all_photos"`가 모두 있어야 하며, 선택한 사진 전체를 순서대로 참고 이미지로 전송한다. 대표 사진 ID는 화면 표시용이다. 생성되어 돌아온 세로 영상에 선택한 자막과 배경음을 적용한다.
 
 ```json
 {"job":{"id":1,"groupId":10,"status":"queued","mode":"mock","style":"cinematic","photoIds":[1,2,3],"representativePhotoId":2,"prompt":"노을 속 청춘 영화처럼","caption":"우리의 하루","music":"off","createdAt":"2026-12-02T00:00:00+00:00","updatedAt":"2026-12-02T00:00:00+00:00","errorCode":null,"retryable":false,"retryAfterSeconds":5,"resultUrl":null}}
@@ -516,6 +516,6 @@ MapLibre에서 쓰는 수원시 행정동 경계입니다. 응답은 `applicatio
 
 worker 오류는 job.errorCode로 기록한다: `QUEUE_UNAVAILABLE`, `PROVIDER_UPLOAD_FAILED`, `PROVIDER_SUBMIT_UNKNOWN`, `PROVIDER_REJECTED`, `PROVIDER_TIMEOUT`, `DOWNLOAD_FAILED`, `EDIT_FAILED`, `VIDEO_UNAVAILABLE`, `INVALID_VIDEO_INPUT`. 공급자 원문·키를 오류 응답이나 로그에 노출하지 않는다.
 
-### MonoRouter 전용 임시 입력 경로
+### 기존 MonoRouter 작업 호환용 임시 입력 경로
 
 `GET /api/diary/provider-input/{jobId}/{expires}/{signature}` → `200 image/jpeg`. 유효한 HMAC 서명·1시간 이내 만료·실제 MonoRouter 작업·generating 상태·접수시각과 만료시각 일치를 모두 검사한다. 세션 쿠키 대신 임시 읽기 권한을 사용하며 **대표 정제 사진 한 장만** 반환한다. 잘못되거나 만료·완료·삭제된 요청은 404. `Cache-Control: no-store`. API 응답이나 접근 로그에 URL을 남기지 않는다. 공개 HTTPS 원점과 서명키가 없으면 실제 MonoRouter 모드를 활성화할 수 없다.

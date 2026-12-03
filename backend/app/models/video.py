@@ -1,7 +1,7 @@
 """영상 작업과 비용 한도. 원본 위치/외부 URL/비밀키는 저장하지 않는다."""
 from datetime import datetime
 from uuid import uuid4
-from sqlalchemy import JSON, BigInteger, CheckConstraint, DateTime, ForeignKey, Integer, String, UniqueConstraint, func
+from sqlalchemy import JSON, BigInteger, Boolean, CheckConstraint, DateTime, ForeignKey, Integer, String, UniqueConstraint, false, func
 from sqlalchemy.orm import Mapped, mapped_column
 from app.core.db import Base
 from app.models.types import BigIntPK
@@ -21,6 +21,7 @@ class VideoJob(Base):
     request_key: Mapped[str] = mapped_column(String(36))
     request_hash: Mapped[str] = mapped_column(String(64))
     photo_ids: Mapped[list[int]] = mapped_column(JSON)
+    all_photo_references: Mapped[bool] = mapped_column(Boolean, server_default=false())
     representative_photo_id: Mapped[int] = mapped_column(BigInteger)
     style: Mapped[str] = mapped_column(String(20))
     prompt: Mapped[str] = mapped_column(String(200), default="")
