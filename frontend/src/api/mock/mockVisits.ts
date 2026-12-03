@@ -25,14 +25,19 @@ export function recordMockVisit(
   const existing = visits.get(key)
 
   if (existing) {
+    const becameEligible = rewardEligible && !existing.rewardEligible
     existing.rewardEligible ||= rewardEligible
     if (photo) existing.photos.push({ ...photo })
-    return { id: existing.id, rewardEligible: existing.rewardEligible, isNewVisit: false }
+    return { id: existing.id, rewardEligible: existing.rewardEligible, isNewVisit: false, becameEligible }
   }
 
   const visit = { id: nextVisitId++, groupId, regionCode, visitDate, rewardEligible, photos: photo ? [{ ...photo }] : [] }
   visits.set(key, visit)
-  return { id: visit.id, rewardEligible: visit.rewardEligible, isNewVisit: true }
+  return { id: visit.id, rewardEligible: visit.rewardEligible, isNewVisit: true, becameEligible: rewardEligible }
+}
+
+export function removeMockGroupVisits(groupId: number) {
+  for (const [key, visit] of visits) if (visit.groupId === groupId) visits.delete(key)
 }
 
 /** 구매 조건: 이 그룹이 이 동네에 코인을 받을 수 있는(보상 대상) 방문을 했는지 */

@@ -21,6 +21,11 @@ export function GroupsPage() {
   const { balances } = useWalletContext()
   const navigate = useNavigate()
   const [isJoinSheetOpen, setIsJoinSheetOpen] = useState(false)
+  const [logoutError, setLogoutError] = useState<string | null>(null)
+  const handleLogout = async () => {
+    setLogoutError(null)
+    try { await logout() } catch { setLogoutError('로그아웃하지 못했어요. 다시 시도해 주세요.') }
+  }
   // 카드를 누르면 펼쳐지기만 하고, '그룹으로 이동'을 눌러야 지금 그룹이 바뀐다.
   const [selectedGroupId, setSelectedGroupId] = useState<number | null>(null)
   const nickname = user?.nickname ?? ''
@@ -60,10 +65,12 @@ export function GroupsPage() {
     <Screen footer={footer}>
       <div className={styles.topBar}>
         <span />
-        <button type="button" className={styles.textButton} onClick={() => void logout()}>
+        <button type="button" className={styles.textButton} onClick={() => void handleLogout()}>
           로그아웃
         </button>
       </div>
+
+      {logoutError ? <p role="alert">{logoutError}</p> : null}
 
       {groupNotice ? (
         <p className={styles.notice} role="status">

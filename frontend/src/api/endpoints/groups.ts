@@ -27,9 +27,9 @@ function toGroup(group: GroupDetail): Group {
   }
 }
 
-export async function listMyGroups(): Promise<Group[]> {
-  if (USE_MOCK_API) return mockServer.listMyGroups()
-  const { groups } = await request<{ groups: GroupDetail[] }>('/groups')
+export async function listMyGroups(signal?: AbortSignal): Promise<Group[]> {
+  if (USE_MOCK_API) return mockServer.listMyGroups(signal)
+  const { groups } = await request<{ groups: GroupDetail[] }>('/groups', { signal })
   return groups.map(toGroup)
 }
 
@@ -41,15 +41,15 @@ export async function createGroup(body: CreateGroupRequest): Promise<Group> {
 
 /** 그룹 나가기. 혼자 남은 그룹이면 서버가 그룹을 삭제한다. */
 export async function leaveGroup(groupId: number): Promise<void> {
-  if (USE_MOCK_API) return mockServer.leaveGroup(groupId)
-  await request<void>(`/groups/${groupId}/members/me`, { method: 'DELETE' })
+  if (USE_MOCK_API) await mockServer.leaveGroup(groupId)
+  else await request<void>(`/groups/${groupId}/members/me`, { method: 'DELETE' })
   invalidateProperties(groupId)
 }
 
 /** 그룹 삭제. 그룹장만 할 수 있다. */
 export async function deleteGroup(groupId: number): Promise<void> {
-  if (USE_MOCK_API) return mockServer.deleteGroup(groupId)
-  await request<void>(`/groups/${groupId}`, { method: 'DELETE' })
+  if (USE_MOCK_API) await mockServer.deleteGroup(groupId)
+  else await request<void>(`/groups/${groupId}`, { method: 'DELETE' })
   invalidateProperties(groupId)
 }
 

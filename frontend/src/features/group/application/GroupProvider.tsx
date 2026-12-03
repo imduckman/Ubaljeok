@@ -37,6 +37,10 @@ function GroupSession({ children, userId }: { children: ReactNode; userId?: numb
   const [loadErrorMessage, setLoadErrorMessage] = useState<string | null>(null)
   const [groupNotice, setGroupNotice] = useState<string | null>(null)
   const pendingLoad = useRef<AbortController | null>(null)
+  const cancelLoad = useCallback(() => {
+    pendingLoad.current?.abort()
+    setIsLoading(false)
+  }, [])
 
   const loadGroups = useCallback(async () => {
     if (userId === undefined) return
@@ -45,7 +49,7 @@ function GroupSession({ children, userId }: { children: ReactNode; userId?: numb
     const controller = new AbortController()
     pendingLoad.current = controller
 
-    return groupApi.listMyGroups().then(
+    return groupApi.listMyGroups(controller.signal).then(
       (result) => {
         if (!controller.signal.aborted) {
           setGroups(result)
@@ -81,22 +85,26 @@ function GroupSession({ children, userId }: { children: ReactNode; userId?: numb
 
   const createGroup = useCallback(
     async (body: CreateGroupRequest) => {
+      cancelLoad()
       const group = await groupApi.createGroup(body)
+      cancelLoad()
       setGroups((previous) => [...previous, group])
       selectGroup(group.groupId)
       return group
     },
-    [selectGroup],
+    [selectGroup, cancelLoad],
   )
 
   const joinGroup = useCallback(
     async (body: JoinGroupRequest) => {
+      cancelLoad()
       const group = await groupApi.joinGroup(body)
+      cancelLoad()
       setGroups((previous) => [...previous.filter((item) => item.groupId !== group.groupId), group])
       selectGroup(group.groupId)
       return group
     },
-    [selectGroup],
+    [selectGroup, cancelLoad],
   )
 
   const removeGroup = useCallback((groupId: number) => {
@@ -105,22 +113,26 @@ function GroupSession({ children, userId }: { children: ReactNode; userId?: numb
 
   const leaveGroup = useCallback(
     async (groupId: number) => {
+      cancelLoad()
       const name = groups.find((item) => item.groupId === groupId)?.name ?? '그룹'
       await groupApi.leaveGroup(groupId)
+      cancelLoad()
       setGroupNotice(`"${name}"에서 나왔어요.`)
       removeGroup(groupId)
     },
-    [groups, removeGroup],
+    [groups, removeGroup, cancelLoad],
   )
 
   const deleteGroup = useCallback(
     async (groupId: number) => {
+      cancelLoad()
       const name = groups.find((item) => item.groupId === groupId)?.name ?? '그룹'
       await groupApi.deleteGroup(groupId)
+      cancelLoad()
       setGroupNotice(`"${name}" 그룹을 삭제했어요.`)
       removeGroup(groupId)
     },
-    [groups, removeGroup],
+    [groups, removeGroup, cancelLoad],
   )
 
   const clearGroupNotice = useCallback(() => setGroupNotice(null), [])

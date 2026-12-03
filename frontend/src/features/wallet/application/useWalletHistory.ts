@@ -6,7 +6,7 @@ import type { WalletTransaction } from '../domain/Wallet'
 export type WalletHistoryState =
   | { status: 'idle' }
   | { status: 'loading' }
-  | { status: 'ready'; transactions: WalletTransaction[]; balance: number; hasMore: boolean }
+  | { status: 'ready'; transactions: WalletTransaction[]; balance: number; hasMore: boolean; refreshing?: boolean; errorMessage?: string }
   | { status: 'error' }
 
 // 동네 이름은 거의 안 바뀌어서 한 번만 불러와 같이 쓴다. 실패하면 다음에 다시 시도한다.
@@ -30,6 +30,9 @@ export function useWalletHistory(groupId: number, isOpen: boolean) {
   const [state, setState] = useState<WalletHistoryState>({ status: 'idle' })
   const [regionNames, setRegionNames] = useState<Map<string, string>>(new Map())
   const [attempt, setAttempt] = useState(0)
+  const fail = useCallback(() => setState(previous => previous.status === 'ready'
+    ? { ...previous, refreshing: false, errorMessage: '영수증을 불러오지 못했어요.' }
+    : { status: 'error' }), [])
 
   useEffect(() => {
     if (!isOpen) return
@@ -47,7 +50,7 @@ export function useWalletHistory(groupId: number, isOpen: boolean) {
         const result = await loadCurrentWallet()
         if (!isCurrent) return
         if (result.status !== 'ready') {
-          setState({ status: 'error' })
+          fail()
           return
         }
         const { wallet } = result
@@ -55,15 +58,15 @@ export function useWalletHistory(groupId: number, isOpen: boolean) {
         setState({ status: 'ready', transactions: wallet.transactions ?? [], balance: wallet.balance, hasMore: Boolean(wallet.nextCursor) })
       })
       .catch(() => {
-        if (isCurrent) setState({ status: 'error' })
+        if (isCurrent) fail()
       })
     return () => {
       isCurrent = false
     }
-  }, [groupId, isOpen, attempt, loadWallet])
+  }, [groupId, isOpen, attempt, loadWallet, fail])
 
   const retry = useCallback(() => {
-    setState({ status: 'loading' })
+    setState(previous => previous.status === 'ready' ? { ...previous, refreshing: true, errorMessage: undefined } : { status: 'loading' })
     setAttempt((value) => value + 1)
   }, [])
   const regionNameOf = useCallback((regionCode: string | null) => (regionCode ? regionNames.get(regionCode) ?? '' : ''), [regionNames])

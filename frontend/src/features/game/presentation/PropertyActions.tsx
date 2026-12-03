@@ -11,6 +11,7 @@ import { WalletContext } from '../../wallet/application/walletContext'
 import { formatCoinChange } from '../../wallet/domain/Wallet'
 import { getPropertyAction, toOwnership } from '../domain/Property'
 import styles from './PropertyActions.module.css'
+import { createRequestId } from '../../../shared/utils/uuid'
 
 interface PropertyActionsProps {
   groupId: number
@@ -57,7 +58,7 @@ export function PropertyActions({ groupId, detail, ownership, onOwnershipChange,
 
   const startConfirm = () => {
     setErrorMessage(null)
-    setIdempotencyKey(crypto.randomUUID())
+    setIdempotencyKey(createRequestId())
     setIsConfirming(true)
   }
 
@@ -125,7 +126,7 @@ export function PropertyActions({ groupId, detail, ownership, onOwnershipChange,
             취소
           </Button>
           <Button variant="primary" isLoading={isBusy} onClick={() => void confirm()}>
-            구매
+            구매하기
           </Button>
         </div>
       </div>

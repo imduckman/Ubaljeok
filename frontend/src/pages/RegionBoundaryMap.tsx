@@ -8,6 +8,7 @@ import type { ExpressionSpecification } from 'maplibre-gl'
 import { getVisitMap, type VisitMapResponse } from '../api/endpoints/visits'
 
 import { mountBuildingMarkers } from './mapBuildingMarkers'
+import { Button } from '../shared/components/ui/Button'
 
 setWorkerUrl(workerUrl)
 
@@ -26,6 +27,7 @@ interface RegionBoundaryMapProps {
 }
 
 export function RegionBoundaryMap({ region = suwonRegion, groupId, onSelectRegion }: RegionBoundaryMapProps) {
+  const [attempt, setAttempt] = useState(0)
   // 지도는 한 번만 만들기 때문에, 최신 콜백을 ref로 들고 있는다.
   const onSelectRef = useRef(onSelectRegion)
   useEffect(() => {
@@ -40,6 +42,9 @@ export function RegionBoundaryMap({ region = suwonRegion, groupId, onSelectRegio
 
   useEffect(() => {
     if (!container.current) return
+    setStatus('loading')
+    setVisitLoadFailed(false)
+    setBuildingLoadFailed(false)
     const controller = new AbortController()
     const mapInstance = { current: null as Map | null }
     const load = async () => {
@@ -118,7 +123,7 @@ const fillColor: string | ExpressionSpecification = firstVisit
             } else {
               setSelection(name)
             }
-            popup.setLngLat(position).setText(name).addTo(map)
+            if (!onSelectRef.current) popup.setLngLat(position).setText(name).addTo(map)
           },
           () => setBuildingLoadFailed(true),
         )
@@ -134,7 +139,7 @@ const fillColor: string | ExpressionSpecification = firstVisit
           } else {
             setSelection(name)
           }
-          popup.setLngLat(event.lngLat).setText(name).addTo(map)
+          if (!onSelectRef.current) popup.setLngLat(event.lngLat).setText(name).addTo(map)
         })
         map.on('error', () => setStatus('error'))
         map.once('load', () => setStatus('ready'))
@@ -149,7 +154,7 @@ const fillColor: string | ExpressionSpecification = firstVisit
       popupRef.current = null
       mapInstance.current?.remove()
     }
-  }, [region, groupId])
+  }, [region, groupId, attempt])
 
   return (
     <section aria-label={`${region.name} 행정동 지도`}>
@@ -182,6 +187,7 @@ const fillColor: string | ExpressionSpecification = firstVisit
       {status === 'loading' && <p role="status">동네 경계를 불러오는 중…</p>}
       {status === 'error' && <p role="alert">동네 경계를 불러오지 못했어요.</p>}
       {status === 'ready' && visitLoadFailed && <p role="status">방문 기록을 불러오지 못했어요.</p>}
+      {(status === 'error' || visitLoadFailed || buildingLoadFailed) && <Button variant="secondary" onClick={() => setAttempt(value => value + 1)}>다시 불러오기</Button>}
     </section>
   )
 }

@@ -109,7 +109,8 @@ describe('WalletProvider', () => {
     vi.mocked(getWallet).mockRejectedValueOnce(new Error('offline')).mockRejectedValueOnce(new Error('offline'))
     renderWith(undefined)
     fireEvent.click(await screen.findByRole('button', { name: /그룹 지갑 확인 필요/ }))
-    await screen.findByText('지갑을 불러오지 못했어요. 다시 시도해 주세요.')
+    await screen.findByText('영수증을 불러오지 못했어요.')
+    expect(screen.getAllByRole('button', { name: '다시 불러오기' })).toHaveLength(1)
     expect(screen.queryByRole('button', { name: /그룹 지갑 0코인/ })).toBeNull()
     fireEvent.click(screen.getAllByRole('button', { name: '다시 불러오기' })[0])
     await screen.findByRole('button', { name: /그룹 지갑 340코인/ })
@@ -122,7 +123,7 @@ describe('WalletProvider', () => {
     vi.mocked(getWallet).mockRejectedValueOnce(new Error('offline')).mockRejectedValueOnce(new Error('offline'))
     fireEvent.click(screen.getByRole('button', { name: '지갑 새로고침' }))
     fireEvent.click(await screen.findByRole('button', { name: /그룹 지갑 340코인, 잔액 조회 실패/ }))
-    await screen.findByText('지갑을 불러오지 못했어요. 다시 시도해 주세요.')
+    await screen.findByText('영수증을 불러오지 못했어요.')
     expect(screen.getByRole('region', { name: /공동 지갑, 340코인/ })).toBeTruthy()
   })
 

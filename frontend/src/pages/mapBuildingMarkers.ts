@@ -1,7 +1,7 @@
 import { Marker, type Map as MapLibreMap } from 'maplibre-gl'
 import type { GeoJSON, Geometry, Position } from 'geojson'
-import { PROPERTIES_CHANGED_EVENT } from '../api/endpoints/game'
-import { getRegionOwnership } from '../api/endpoints/visits'
+import { PROPERTIES_CHANGED_EVENT, listProperties } from '../api/endpoints/game'
+import { toOwnership } from '../features/game/domain/Property'
 import styles from './mapBuildingMarkers.module.css'
 
 type BuildingSelection = {
@@ -118,24 +118,14 @@ export function mountBuildingMarkers(
 
   const load = async () => {
     const id = ++loadId
-    const results = await Promise.allSettled(
-      [...candidates.values()].map(async (region) => ({
-        region,
-        ownership: await getRegionOwnership(groupId, region.regionCode),
-      })),
-    )
+    const properties = await listProperties(groupId, signal)
+    const byCode = new globalThis.Map(properties.map(property => [property.regionCode, property]))
 
     if (signal.aborted || id !== loadId) return
     cleanup()
 
-    let hasFailure = false
-    for (const result of results) {
-      if (result.status === 'rejected') {
-        hasFailure = true
-        continue
-      }
-
-      const { region, ownership } = result.value
+    for (const region of candidates.values()) {
+      const ownership = toOwnership(byCode.get(region.regionCode), groupId)
       if (ownership.status === 'unowned') continue
 
       const button = document.createElement('button')
@@ -149,8 +139,8 @@ export function mountBuildingMarkers(
       button.setAttribute('aria-label', `${region.name}, ${owner} ${buildingLabel}, 동네 상세 열기`)
       button.title = `${region.name} · ${owner} ${buildingLabel}`
       button.innerHTML = isLandmark
-        ? '<svg viewBox="0 0 48 56" aria-hidden="true" focusable="false"><ellipse cx="24" cy="50" rx="17" ry="5" fill="#000" opacity=".12"/><path d="M8 41 24 33 40 41 24 49Z" fill="currentColor" opacity=".5"/><path d="M8 41 24 49V55L8 47Z" fill="currentColor"/><path d="M24 49 40 41V47L24 55Z" fill="currentColor" opacity=".8"/><path d="M16 23 24 8 32 23 24 27Z" fill="currentColor" opacity=".5"/><path d="M16 23 24 27V44L16 40Z" fill="currentColor"/><path d="M24 27 32 23V40L24 44Z" fill="currentColor" opacity=".8"/><path d="M24 8V1" stroke="currentColor" stroke-width="1.5"/><path d="M25 1 36 4 25 8Z" fill="var(--coin)"/></svg>'
-        : '<svg viewBox="0 0 48 56" aria-hidden="true" focusable="false"><ellipse cx="24" cy="49" rx="17" ry="5" fill="#000" opacity=".12"/><path d="M8 39 24 31 40 39 24 47Z" fill="currentColor" opacity=".5"/><path d="M8 39 24 47V53L8 45Z" fill="currentColor"/><path d="M24 47 40 39V45L24 53Z" fill="currentColor" opacity=".8"/><path d="M14 20 24 15 34 20 24 25Z" fill="currentColor" opacity=".45"/><path d="M14 20 24 25V43L14 38Z" fill="currentColor"/><path d="M24 25 34 20V38L24 43Z" fill="currentColor" opacity=".8"/><path d="M18 26V30M18 33V37M29 26V30M29 33V37" stroke="#fff" stroke-width="2" opacity=".8"/></svg>'
+        ? '<svg viewBox="0 0 48 56" aria-hidden="true" focusable="false"><ellipse cx="24" cy="50" rx="17" ry="5" fill="var(--ink)" opacity=".12"/><path d="M8 41 24 33 40 41 24 49Z" fill="var(--paper)" opacity=".5"/><path d="M8 41 24 49V55L8 47Z" fill="var(--paper)"/><path d="M24 49 40 41V47L24 55Z" fill="var(--paper)" opacity=".8"/><path d="M16 23 24 8 32 23 24 27Z" fill="var(--paper)" opacity=".5"/><path d="M16 23 24 27V44L16 40Z" fill="var(--paper)"/><path d="M24 27 32 23V40L24 44Z" fill="var(--paper)" opacity=".8"/><path d="M24 8V1" stroke="currentColor" stroke-width="1.5"/><path d="M25 1 36 4 25 8Z" fill="var(--coin)"/><path d="M20 28V31M20 34V37M28 28V31M28 34V37" stroke="currentColor" stroke-width="2"/></svg>'
+        : '<svg viewBox="0 0 48 56" aria-hidden="true" focusable="false"><ellipse cx="24" cy="49" rx="17" ry="5" fill="var(--ink)" opacity=".12"/><path d="M8 39 24 31 40 39 24 47Z" fill="var(--paper)" opacity=".5"/><path d="M8 39 24 47V53L8 45Z" fill="var(--paper)"/><path d="M24 47 40 39V45L24 53Z" fill="var(--paper)" opacity=".8"/><path d="M14 20 24 15 34 20 24 25Z" fill="var(--paper)" opacity=".45"/><path d="M14 20 24 25V43L14 38Z" fill="var(--paper)"/><path d="M24 25 34 20V38L24 43Z" fill="var(--paper)" opacity=".8"/><path d="M18 26V30M18 33V37M29 26V30M29 33V37" stroke="currentColor" stroke-width="2" opacity=".8"/></svg>'
       button.addEventListener('click', (event) => {
         event.stopPropagation()
         if (!signal.aborted) onSelect(region)
@@ -163,7 +153,6 @@ export function mountBuildingMarkers(
       )
     }
 
-    if (hasFailure) onLoadError()
   }
 
   reload()
