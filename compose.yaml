@@ -1,8 +1,12 @@
 services:
   nginx:
+    environment:
+      MAX_UPLOAD_MB: ${MAX_UPLOAD_MB:-15}
     build:
       context: .
       dockerfile: infra/nginx/Dockerfile
+      args:
+        MAX_UPLOAD_MB: ${MAX_UPLOAD_MB:-15}
     depends_on:
       api:
         condition: service_healthy
@@ -21,6 +25,7 @@ services:
       DATABASE_URL: ${DATABASE_URL}
       REDIS_URL: ${REDIS_URL}
       MEDIA_ROOT: /app/media
+      MAX_UPLOAD_MB: ${MAX_UPLOAD_MB:-15}
     depends_on:
       db:
         condition: service_healthy
@@ -65,12 +70,13 @@ services:
     restart: unless-stopped
 
   redis:
-    image: redis:7.4-alpine
-    command: redis-server --save 60 1 --loglevel warning
+    build:
+      context: .
+      dockerfile: infra/redis/Dockerfile
     volumes:
       - redis_data:/data
     healthcheck:
-      test: ["CMD", "redis-cli", "ping"]
+      test: ["CMD-SHELL", "redis-cli ping | grep -q '^PONG$'"]
       interval: 10s
       timeout: 5s
       retries: 5

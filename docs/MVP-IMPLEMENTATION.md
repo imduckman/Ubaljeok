@@ -1,22 +1,22 @@
 # 우발적 MVP 개발 가이드
 
-개발·QA 기준일 2026-11-15 (KST). 작업은 원본 저장소의 `develop`을 기준으로 시작한다.
+개발·QA 기준 정리 2026-12-03 (KST). 작업은 원본 저장소의 최신 `develop`을 기준으로 시작한다.
 
 - [실행 절차](../README.md) · [현재 API 계약](../API.md) · [ERD](./ERD.md) · [화면 상태](./UI-STATES.md) · [협업 규칙](../RULES.md)
-- 기준 커밋 `060691d`에 인증·그룹, 수원 경계 조회, JPEG 저장·조회, 방문 집계 API가 병합되어 있다. 지도에 실제 방문 색칠을 연결하는 PR과 업로드·동네 상세 화면 연결, 게임·영상은 후속 작업이다. 이 문서의 목적은 남은 구현과 검수 기준을 고정하는 것이다.
+- 기준 커밋 `942ce2c`에 인증·그룹, 수원 사진·방문·지도, 지갑·건물·랜드마크·통행료가 병합되어 있다. 영상과 출시 검증은 후속이며, 세부 구현 상태는 README와 각 PR을 확인한다. 이 문서는 구현 완료 선언이 아니라 기능·검수 기준이다.
 
 ## 1. 첫 통합
 
 1. Fork에 원본을 `upstream`으로 연결하고 최신 `upstream/develop`에서 작업 브랜치를 분기한다. 공유 브랜치에는 PR로 반영한다. 영역 통합 브랜치를 쓰기로 합의했으면 작업 PR은 그 브랜치로 보내고, 통합 PR은 `develop`을 대상으로 한다.
 2. Node 22, Python 3.12, Docker Compose를 준비한다. `.env.example`을 `.env`로 복사하고 기존 값이 있으면 보존한다.
-3. `docker compose config --quiet` → `docker compose up --build -d` → `docker compose exec api alembic upgrade head` → `docker compose exec api python -m app.scripts.load_regions` → `docker compose ps` 순서로 실행한다. nginx를 통해 `/api/health`와 로그인, 수원 경계 44개를 확인한다.
+3. `docker compose config --quiet` → `docker compose up --build -d --wait --wait-timeout 120` → `docker compose ps` 순서로 실행한다. Alembic과 경계 적재는 일회성 migrate가 담당한다. nginx를 통해 `/api/health`와 로그인, 수원 경계 44개를 확인한다.
 4. Vite 개발 서버에서 `VITE_USE_MOCK=false`를 설정하면 실제 API 요청을 nginx로 프록시한다. nginx 주소가 기본값과 다르면 `UBALJEOK_API_PROXY_TARGET`을 지정한다. 프론트 화면 Mock과 영상 제공자 Mock은 별개다. 영상 통합 검사는 실제 API·PostGIS·Redis·RQ·FFmpeg에 영상 제공자 Mock을 연결한다.
 5. 지역 판정·오류 계약 → 업로드 및 일부 실패 → 동네 상세·방문 농도 → 전체 Compose 재현 순서로 연결한다. 지도 방문 색칠은 코드·UI 변경을 가진 별도 기능 PR에서 검증한다. 지갑 및 영상 작업 계약과 Mock은 병렬로 준비한다.
 
 ## 2. 계정·그룹·화면
 
 - 사용자 흐름은 회원가입 → 로그인 → 그룹 선택/만들기/참여 → 지도 → 사진 올리기/동네 상세 → 지갑·건물 → 영상 일기다. 서버 세션은 7일 `HttpOnly; SameSite=Lax; Path=/` 쿠키를 사용한다. HTTPS 배포는 `Secure`를 적용하고 상태 변경 요청은 Origin을 검증한다.
-- API 필드 이름은 `camelCase`, 날짜는 KST `YYYY-MM-DD`, 시각은 ISO 8601 `+09:00`. 그룹 이름은 trim 후 1–30자 기준으로 화면·API 검증을 맞춘다. 현재 화면의 12자 제한은 그룹 UI를 수정할 때 함께 정리한다. 그룹 최대 6명, 초대 코드는 6자리다.
+- API 필드 이름은 `camelCase`, 날짜는 KST `YYYY-MM-DD`, 시각은 ISO 8601 `+09:00`. 그룹 이름은 trim 후 1–30자 기준이다. 그룹 최대 6명, 초대 코드는 6자리다.
 - 앱 시작 시 `GET /api/auth/me`를 조회한다. 그룹 선택은 계정별로 복원하고 현재 멤버십을 검증한다. 그룹 전환 즉시 사진 선택·진행 요청·표시 데이터를 새 그룹으로 교체한다. 늦게 도착한 이전 응답은 폐기한다.
 - 모든 그룹 데이터와 미디어 파일은 요청마다 서버 멤버십을 확인한다. 그룹장만 구매·업그레이드한다. 사진은 업로더 또는 그룹장, 영상은 요청자 또는 그룹장이 삭제할 수 있다. 401은 로그인 안내, 403은 그룹·권한 안내로 표시한다.
 - 첫 로딩·빈 화면·실패·성공을 구분하고 실패 시 입력을 보존한다. 다시 불러오는 중에는 같은 그룹의 기존 데이터를 유지한다. 진행 메시지는 `role=status`, 실패 메시지는 `role=alert`를 사용한다.

@@ -10,3 +10,9 @@
 **/.pytest_cache
 **/*.pyc
 **/*.log
+backups
+secrets
+e2e/playwright-report
+e2e/test-results
+e2e/fixtures/generated.json
+backend/media

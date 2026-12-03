@@ -1,6 +1,8 @@
-# ERD 초안
+# ERD와 마이그레이션 현황
 
 > ★는 현재 마이그레이션에 반영된 테이블이다. 지갑·게임·영상의 후속 규칙은 [MVP 개발 가이드](./MVP-IMPLEMENTATION.md)를 따른다.
+
+2026-12-03 `develop`의 `942ce2c` 기준입니다. `video_jobs`·`video_job_photos`는 후속 설계이며 영상 PR 병합 전에는 구현된 테이블로 세지 않습니다.
 
 ## 전체 관계도
 
@@ -18,6 +20,8 @@ erDiagram
     groups ||--o{ coin_transactions : "거래"
     regions ||--o| properties : "소유권"
     groups ||--o{ properties : "소유"
+    users ||--o{ request_keys : "요청 키"
+    groups ||--o{ request_keys : "멱등 응답"
     groups ||--o{ video_jobs : "영상 요청"
     video_jobs ||--o{ video_job_photos : "사용 사진"
     photos ||--o{ video_job_photos : "선택됨"
@@ -73,7 +77,7 @@ erDiagram
         bigint visit_id FK
         bigint uploader_id FK
         varchar file_path
-        char original_sha256
+        varchar original_sha256
         timestamptz taken_at
         varchar location_source
         boolean reward_eligible
@@ -94,7 +98,7 @@ erDiagram
         bigint region_id FK
         bigint counterparty_group_id FK
         varchar idempotency_key UK
-        uuid transfer_id
+        varchar transfer_id
         timestamptz created_at
     }
     properties {
@@ -103,6 +107,22 @@ erDiagram
         varchar level
         timestamptz purchased_at
         timestamptz upgraded_at
+    }
+    request_keys {
+        bigint id PK
+        bigint user_id FK
+        bigint group_id FK
+        varchar action
+        varchar key
+        varchar request_hash
+        int status_code
+        json response
+        timestamptz created_at
+    }
+    group_deletions {
+        bigint group_id PK
+        bigint requested_by
+        json file_paths
     }
     video_jobs {
         bigint id PK
@@ -134,6 +154,10 @@ erDiagram
 `group_deletions`를 생성한다. `group_id`는 PK이며 삭제할 그룹을 참조하는 FK는 두지 않는다.
 `requested_by`는 최초 요청자 ID, `file_paths`는 정리할 상대 경로 JSON 목록이다.
 그룹 데이터 삭제와 같은 트랜잭션에서 기록하고 파일 정리 완료 시 삭제한다.
+
+[0004_wallets](../backend/alembic/versions/0004_wallets.py)는 wallets·coin_transactions를,
+[0005_properties](../backend/alembic/versions/0005_properties.py)는 properties·request_keys와
+거래 원장의 통행료 연결 컬럼을 생성한다.
 
 ### ★ users (구현) — 계정
 | 컬럼 | 타입 | 제약 | 설명 |
@@ -218,14 +242,14 @@ erDiagram
 
 - **UNIQUE (group_id, original_sha256)** → 같은 사진 재업로드로 중복 집계 방지
 
-### wallets — 그룹 공동 지갑
+### ★ wallets (구현) — 그룹 공동 지갑
 | 컬럼 | 타입 | 제약 | 설명 |
 | --- | --- | --- | --- |
 | group_id | BIGINT | PK, FK → groups | 그룹당 지갑 1개 |
 | balance | INT | NOT NULL, DEFAULT 0, **CHECK (balance >= 0)** | 잔액 음수 금지 |
 | updated_at | TIMESTAMPTZ | NOT NULL | |
 
-### coin_transactions — 거래 원장 (삭제·수정하지 않음)
+### ★ coin_transactions (구현) — 거래 원장
 | 컬럼 | 타입 | 제약 | 설명 |
 | --- | --- | --- | --- |
 | id | BIGSERIAL | PK | |
@@ -236,12 +260,13 @@ erDiagram
 | region_id | BIGINT | FK → regions, NULL | 구매·업그레이드·통행료 대상 동네 |
 | counterparty_group_id | BIGINT | FK → groups, NULL | 통행료 상대 그룹 |
 | idempotency_key | VARCHAR(80) | UNIQUE, NOT NULL | 예: `reward:visit:123` → 중복 보상 방지 |
-| transfer_id | UUID | NULL | 통행료 입금·출금 거래를 같은 키로 연결 |
+| transfer_id | VARCHAR(36) | NULL | UUID 문자열로 통행료 입금·출금 거래를 같은 키로 연결 |
 | created_at | TIMESTAMPTZ | NOT NULL | |
 
 - 통행료 입출금·잔액·방문 자격 전환은 하나의 트랜잭션에서 갱신한다. 방문별 보상과 통행료 방향을 키로 중복을 방지한다. 통행료 출금액과 입금액은 동일하다.
+- 그룹이 유지되는 동안 거래를 임의로 고치지 않는다. 그룹 삭제 시 해당 그룹의 원장은 CASCADE로 삭제하며, 다른 그룹의 거래에 있는 상대 그룹 참조는 SET NULL로 남긴다.
 
-### properties — 동네 소유권
+### ★ properties (구현) — 동네 소유권
 | 컬럼 | 타입 | 제약 | 설명 |
 | --- | --- | --- | --- |
 | region_id | BIGINT | PK, FK → regions | PK라서 **동네당 소유 그룹은 하나** |
@@ -251,6 +276,32 @@ erDiagram
 | upgraded_at | TIMESTAMPTZ | NULL | |
 
 - 동시 구매 시 PK 충돌로 한 그룹만 성공
+
+### ★ request_keys (구현) — 멱등 요청 응답
+
+| 컬럼 | 타입 | 제약 | 설명 |
+| --- | --- | --- | --- |
+| id | BIGSERIAL | PK | |
+| user_id | BIGINT | FK → users, NOT NULL, ON DELETE CASCADE | 요청자 |
+| group_id | BIGINT | FK → groups, NOT NULL, ON DELETE CASCADE | 그룹 |
+| action | VARCHAR(30) | NOT NULL | 구매·업그레이드 구분 |
+| key | VARCHAR(36) | NOT NULL | 요청 UUID 문자열 |
+| request_hash | VARCHAR(64) | NOT NULL | 요청 본문 해시 |
+| status_code | INT | NOT NULL | 최초 성공 상태 코드 |
+| response | JSON | NOT NULL | 최초 성공 응답 |
+| created_at | TIMESTAMPTZ | NOT NULL, DEFAULT now() | |
+
+UNIQUE(user_id, group_id, action, key). 같은 범위·키·본문은 저장한 응답을 재사용한다.
+
+### ★ group_deletions (구현) — 파일 삭제 재시도
+
+| 컬럼 | 타입 | 제약 | 설명 |
+| --- | --- | --- | --- |
+| group_id | BIGINT | PK, FK 없음 | 삭제된 그룹의 식별자 |
+| requested_by | BIGINT | NOT NULL, FK 없음 | 최초 삭제 요청자 |
+| file_paths | JSON | NOT NULL | 정리할 미디어 상대 경로 목록 |
+
+그룹 행을 삭제한 뒤에도 재시도 기록이 남아야 하므로 그룹 FK를 두지 않는다.
 
 ### video_jobs — 영상 생성 작업
 | 컬럼 | 타입 | 제약 | 설명 |

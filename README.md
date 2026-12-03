@@ -1,12 +1,18 @@
 # 우발적 (偶發的)
 
-6명이 6주 동안 개발하는 위치 기반 사진 공유 + 그룹 땅따먹기 서비스의 초기 Monorepo입니다.
+6명이 6주 동안 개발하는 위치 기반 사진 공유 + 그룹 땅따먹기 모바일 웹입니다.
 
-## 1주 차 목표
-- 공통 폴더 구조 확정
-- 프론트/백엔드 최소 실행 코드 제공
-- Docker Compose 5개 서비스 기본 연결
-- 협업 문서 및 PR/CI 기본 틀 마련
+## 구현 현황
+
+2026-12-03, `develop`의 `942ce2c` 기준입니다. 열린 PR의 코드를 병합 완료로 표시하지 않습니다.
+
+- 회원가입·로그인·그룹 생성·참여·전환·탈퇴·삭제 API와 화면이 연결되어 있습니다.
+- JPEG 정제·수원 행정동 판정·방문 집계·지도·사진 조회가 구현되어 있습니다.
+- 공동 지갑·방문 보상·건물·랜드마크·통행료와 원장 조회가 구현되어 있습니다.
+- Compose는 상시 nginx·api·db·redis·worker 5개와 일회성 migrate로 구성됩니다.
+- 기준 develop의 Workflow는 4개이며 이 인프라 통합 브랜치의 E2E를 포함하면 5개입니다. 팀 목표 7개는 후속 확장 계획입니다.
+- 영상 통합(#47·#28)과 백엔드·프론트엔드·인프라 리뷰 통합 PR은 병합·출시 검증이 남아 있습니다.
+- 실제 서버·도메인·HTTPS 배포와 최종 모바일 인수 검사는 완료되지 않았습니다.
 
 ## 프로젝트 구조
 ```text
@@ -97,6 +103,13 @@ pytest
 ```
 
 ## 문서
+- DB·미디어 공동 백업·복원: [`docs/BACKUP-RESTORE.md`](./docs/BACKUP-RESTORE.md)
+- HTTPS 배포 준비: [`docs/DEPLOYMENT.md`](./docs/DEPLOYMENT.md)
+- 실제 API E2E: [`docs/E2E.md`](./docs/E2E.md)
+- 재시작·장애 복구 검사: [`docs/RECOVERY-CHECK.md`](./docs/RECOVERY-CHECK.md)
+- 발표용 검증 기록: [`docs/INFRA-VALIDATION.md`](./docs/INFRA-VALIDATION.md)
+- 리뷰 보완 PR·검증·남은 작업: [`docs/REVIEW-FOLLOWUP.md`](./docs/REVIEW-FOLLOWUP.md)
+- 요청·업로드 설정 통합 참고: [`docs/REQUEST-SAFETY.md`](./docs/REQUEST-SAFETY.md)
 - 협업 규칙: [`RULES.md`](./RULES.md)
 - 팀원·AI 작업 가이드: [`Guide.md`](./Guide.md)
 - 현재 API 계약: [`API.md`](./API.md)
