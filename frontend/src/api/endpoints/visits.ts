@@ -36,7 +36,7 @@ export async function getRegionDetail(groupId: number, regionCode: string, signa
 }
 
 /** 동네 소유 상태 (우리 그룹 기준). 소유 정보 API에서 그 동네를 찾아 바꾼다. */
-export async function getRegionOwnership(groupId: number, regionCode: string): Promise<RegionOwnership> {
-  const properties = await listProperties(groupId)
+export async function getRegionOwnership(groupId: number, regionCode: string, signal?: AbortSignal): Promise<RegionOwnership> {
+  const properties = await listProperties(groupId, signal)
   return toOwnership(properties.find((property) => property.regionCode === regionCode), groupId)
 }

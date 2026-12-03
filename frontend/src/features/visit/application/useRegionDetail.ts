@@ -28,7 +28,7 @@ export function useRegionDetail(groupId: number, regionCode: string) {
 
   useEffect(() => {
     const controller = new AbortController()
-    Promise.all([getRegionDetail(groupId, regionCode, controller.signal), getRegionOwnership(groupId, regionCode)]).then(
+    Promise.all([getRegionDetail(groupId, regionCode, controller.signal), getRegionOwnership(groupId, regionCode, controller.signal)]).then(
       ([detail, ownership]): RegionDetailState => ({ status: 'ready', detail, ownership }),
       (error: unknown): RegionDetailState => ({
         status: 'error', message: getErrorMessage(error, '동네 정보를 불러오지 못했어요.'),

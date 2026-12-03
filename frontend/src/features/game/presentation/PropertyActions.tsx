@@ -126,7 +126,7 @@ export function PropertyActions({ groupId, detail, ownership, onOwnershipChange,
             취소
           </Button>
           <Button variant="primary" isLoading={isBusy} onClick={() => void confirm()}>
-            구매
+            구매하기
           </Button>
         </div>
       </div>

@@ -290,8 +290,9 @@ export const mockServer = {
   },
 
   /** 동네 소유 정보 (모든 그룹이 함께 쓰는 지도판). 그룹 멤버만 볼 수 있다. */
-  async listProperties(groupId: number): Promise<Property[]> {
+  async listProperties(groupId: number, signal?: AbortSignal): Promise<Property[]> {
     await delay()
+    signal?.throwIfAborted()
     const database = load()
     const user = requireSession(database)
     findMyGroup(database, groupId, user.userId)
