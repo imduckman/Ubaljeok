@@ -1,7 +1,7 @@
 import { useId, useRef, type ChangeEvent } from 'react'
 import { Character } from '../../../shared/components/ui/Character'
 import { PhotoTile } from '../../../shared/components/ui/PhotoTile'
-import { MAX_PHOTOS_PER_UPLOAD } from '../domain/Photo'
+import { MAX_PHOTOS_PER_UPLOAD, PHOTO_ACCEPT } from '../domain/Photo'
 import type { UploadItem } from '../application/usePhotoUpload'
 import styles from './Photo.module.css'
 
@@ -30,7 +30,7 @@ export function PhotoPicker({ items, isLocked, onAddFiles, onRemove }: PhotoPick
       id={inputId}
       className={styles.fileInput}
       type="file"
-      accept="image/jpeg,.jpg,.jpeg"
+      accept={PHOTO_ACCEPT}
       multiple
       onChange={handleChange}
       disabled={!canAddMore}
@@ -50,7 +50,7 @@ export function PhotoPicker({ items, isLocked, onAddFiles, onRemove }: PhotoPick
         <p className={styles.emptyText}>
           사진에 담긴 위치로 동네를 찾아 지도에 남겨요.
           <br />
-          JPEG 사진만, 한 번에 {MAX_PHOTOS_PER_UPLOAD}장까지 올릴 수 있어요.
+          JPEG·PNG·WebP 정지 사진을 한 번에 {MAX_PHOTOS_PER_UPLOAD}장까지 올릴 수 있어요.
         </p>
         <label htmlFor={inputId} className={styles.pickButton}>
           <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.4" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">

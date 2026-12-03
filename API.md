@@ -268,13 +268,18 @@ MapLibre에서 쓰는 수원시 행정동 경계입니다. 응답은 `applicatio
 | 필드 | 필수 | 설명 |
 | --- | --- | --- |
 | `groupId` | O | 기록할 그룹 |
-| `file` | O | JPEG 파일 |
+| `file` | O | JPEG(`.jpg`·`.jpeg`)·PNG·WebP 정지 사진 |
 | `regionCode` | △ | 현재 동네를 자동으로 정할 수 없을 때 직접 고른 동네. GPS로 동네가 하나로 판정되면 무시 |
+
+파일명·MIME만 신뢰하지 않고 서버에서 실제 형식을 확인합니다. HEIC·HEIF·GIF는 지원하지 않습니다.
+PNG·WebP도 촬영 정보 추출 후 메타데이터 없는 JPEG로 저장하며, 투명 영역은 흰색으로 합성합니다.
+GPS·촬영 정보가 없는 파일은 기존 수동 기록·보상 제외 규칙을 따릅니다.
+파일 중복은 기존 원본 바이트 해시로 판정합니다. 형식 변환으로 바이트가 달라져도 같은 그룹·촬영일·동네의 방문과 보상은 중복 생성하지 않습니다.
 
 **수원 밖 사진** — 수원 밖으로 판정된 유효 GPS는 `regionCode`가 있어도 `422 OUT_OF_SUPPORTED_AREA`를 반환하고 저장·방문·보상을 하지 않는다. GPS 없음·경계 후보 중복은 수동 기록을 유지한다. [MVP 개발 명세](./docs/MVP-IMPLEMENTATION.md#3-사진지도)
 
 **처리 순서 (서버)**
-1. 그룹 멤버 확인 → JPEG·용량 확인
+1. 그룹 멤버 확인 → 실제 JPEG·PNG·WebP 형식·용량 확인 (움직이는 PNG·WebP는 거부)
 2. 원본에서 촬영 시각·GPS 읽기 → PostGIS로 동네 판정
 3. 회전 반영·재인코딩, **GPS를 제거한 정제본만 저장**, 원본 폐기
 4. (그룹, 촬영일, 동네) 방문에 연결. 없으면 새 방문 생성
@@ -324,7 +329,7 @@ MapLibre에서 쓰는 수원시 행정동 경계입니다. 응답은 `applicatio
 | 상황 | 응답 |
 | --- | --- |
 | 그룹 멤버 아님 | `403 NOT_GROUP_MEMBER` |
-| JPEG 아님 | `415 UNSUPPORTED_FORMAT` |
+| 지원하지 않는 형식·움직이는 이미지·손상된 이미지 | `415 UNSUPPORTED_FORMAT` |
 | 15 MiB 초과 (`MAX_UPLOAD_MB`) | `413 FILE_TOO_LARGE` |
 | 유효한 GPS가 수원시 밖 (`regionCode`가 있어도 거절, 저장 안 함) | `422 OUT_OF_SUPPORTED_AREA` |
 | GPS 없음·경계선 위인데 `regionCode`도 없음 | `422 REGION_REQUIRED` |
