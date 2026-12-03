@@ -1,0 +1,15 @@
+# Docker Compose 2.24.4 이상 (!override 지원)이 필요합니다.
+# docker compose -f compose.yaml -f compose.production.yaml up --build -d --wait
+services:
+  nginx:
+    ports: !override
+      - "${NGINX_HTTP_PORT:-80}:80"
+      - "${NGINX_HTTPS_PORT:-443}:443"
+    environment:
+      APP_DOMAIN: ${APP_DOMAIN:?APP_DOMAIN must be set}
+    volumes:
+      - ./infra/nginx/production.conf.template:/etc/nginx/templates/default.conf.template:ro
+      - ./secrets/tls:/etc/nginx/tls:ro
+  api:
+    environment:
+      COOKIE_SECURE: "true"

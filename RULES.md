@@ -6,7 +6,7 @@
 
 - `main`: 시연 가능한 안정 버전
 - `develop`: 주간 통합 브랜치
-- `feature/영역/integration`: 영역 통합 브랜치
+- `feature/영역/integration`: 여러 작업 PR을 먼저 모아야 할 때 팀이 합의해 만드는 영역 통합 브랜치
 - `feature/영역/작업명`: 세부 기능 브랜치
 - `release/*`: 릴리스 준비
 - `hotfix/*`: 긴급 수정
@@ -17,17 +17,26 @@
 
 | 작업 브랜치 | 분기 기준 | PR 병합 대상 |
 | --- | --- | --- |
-| `feature/*` | `develop` | `develop` |
+| `feature/영역/작업명` | 원본 `develop` (기본) | 원본 `develop` (기본) |
+| `feature/영역/작업명` (영역 통합 사용 합의 시) | 원본 `feature/영역/integration` | 원본 `feature/영역/integration` |
+| `feature/영역/integration` | 원본 `develop` | 원본 `develop` |
 | `release/*` | `develop` | `main`, `develop` |
 | `hotfix/*` | `main` | `main`, `develop` |
 
-- 영역 통합 브랜치를 사용하는 경우 세부 기능 → 영역 통합 → `develop` 순서로 PR을 만듭니다.
 - `release/*`에서는 버그 수정·문서·설정 등 출시 준비만 수행합니다. 새 기능은 추가하지 않습니다.
 - 릴리스 중 추가한 수정은 `develop`에도 PR로 반영합니다. 이미 같은 커밋이 포함되어 있으면 중복 PR은 만들지 않습니다.
 - 기능 브랜치는 통합 대상에 병합한 뒤 삭제합니다. 영역 통합·릴리스·핫픽스 브랜치는 필요한 모든 대상에 반영됐는지 확인한 뒤 삭제합니다. `main`·`develop`은 유지합니다.
 - 릴리스 버전 태그는 실제 시연·배포 버전을 확정할 때 `main`의 해당 커밋에 붙입니다.
 - 브랜치 관계가 남도록 GitHub의 **Create a merge commit** 방식을 사용합니다.
 - 초기 구성 PR은 Copilot이 생성한 `copilot/*` 브랜치를 사용하며, 이후 작업부터 위 이름 규칙을 따릅니다.
+
+## 작업 PR 대상 정하기
+
+1. **기본은 원본 `imduckman/Ubaljeok:develop`**입니다. Fork로 작업했다면 GitHub PR 화면에서 base repository는 `imduckman/Ubaljeok`, base branch는 `develop`, head fork는 내 Fork, compare branch는 내 작업 브랜치를 선택합니다.
+2. **예외는 팀이 그 작업의 중간 통합을 합의했고, 원본에 `feature/영역/integration`이 실제로 있는 경우**입니다. 두 조건을 모두 충족할 때 작업 PR은 그 통합 브랜치를 향합니다. 이후 영역 통합 브랜치에서 원본 `develop`으로 PR을 엽니다.
+3. 해당 통합 브랜치가 없거나 사용하기로 정하지 않았다면 작업이 준비되는 대로 원본 `develop`으로 PR을 엽니다. Git 운영 문서의 병합이나 통합 브랜치 생성 완료를 기다릴 필요가 없습니다. `feature/map/region-ui`처럼 `/integration`으로 끝나지 않는 기존 작업 브랜치는 해당 작업의 브랜치입니다.
+
+예를 들어 지도 방문 색칠은 원본의 `feature/map/integration` 사용을 별도로 합의하지 않았다면 `내 Fork:feature/map/visit-colors`에서 `imduckman/Ubaljeok:develop`으로 PR을 엽니다. 현재 브랜치는 [원본 저장소의 브랜치 목록](https://github.com/imduckman/Ubaljeok/branches)에서 확인합니다.
 
 ## 작업 규칙
 
@@ -43,6 +52,23 @@
 10. `.env`, 비밀번호·API 키, 개인 사진·GPS 원본, 로컬 의존성과 빌드 산출물은 커밋하지 않습니다. 공통 설정 변경은 이유·영향을 설명하고 `.env.example`과 실행 문서도 함께 갱신합니다. 담당 영역 밖의 API·DB·공통 설정 변경은 관련 담당자와 먼저 조율합니다.
 
 현재 보호 설정과 팀 운영 규칙을 구분합니다. PR·승인·대화 해결·브랜치 삭제 및 강제 Push 제한은 Ruleset으로 관리하며, CI 통과는 현재 팀 운영 규칙입니다. 필수 CI 상태 검사 등록은 별도 설정 작업입니다. 관리자 PR 우회는 Ruleset 전체에 적용되므로 실패한 CI를 무시하는 용도로 사용하지 않습니다.
+
+## UI 구현 규칙
+
+- UI 작업 전 [스타일가이드](./docs/UI-STYLEGUIDE.md)와 [디자인 토큰](./frontend/src/shared/styles/tokens.css)을 읽고 기존 공통 컴포넌트를 확인합니다. AI에게 UI 작업을 맡길 때도 같은 문서를 전달합니다.
+- 색상과 공통 크기는 기존 CSS 변수를 재사용합니다. 새로운 공통 값이 필요하면 `tokens.css`에 정의하고 용도를 설명합니다.
+- 우리 그룹은 `--us`, 다른 그룹은 `--them`, 코인·랜드마크 강조는 `--coin`을 사용합니다. 지도 면의 방문 색상은 `--visit-1`~`--visit-5`를 사용합니다.
+- 클릭·터치 영역은 최소 44×44px입니다. 검수 시 브라우저 계산 스타일로 실제 색상과 크기를 확인합니다.
+
+## 공통 API 규칙
+
+- 공개 경로는 `/api`로 시작합니다. Nginx가 접두사를 제거하므로 FastAPI 라우터에는 `/api`를 중복해서 붙이지 않습니다. 리소스 경로는 소문자와 하이픈을 사용합니다.
+- 새 API나 계약 변경은 [API.md](./API.md)에 메서드, 경로, 인증·권한, 요청과 응답 예시, 상태 코드와 오류 코드를 기록합니다. 필드 이름과 타입, 필수·선택 여부를 프론트엔드와 백엔드가 합의하고, 실제 응답과 Mock의 계약을 함께 맞춥니다.
+- 기본 응답은 JSON입니다. GeoJSON, 파일, 본문 없는 `204` 등은 엔드포인트별로 명시합니다. 생성 성공은 `201`, 잘못된 요청 형식은 `400`, 형식이 맞지만 처리할 수 없는 요청은 `422`, 미인증은 `401`, 권한 부족은 `403`, 리소스 없음은 `404`, 상태 충돌은 `409`를 사용합니다.
+- 새 API의 오류 응답은 `{"error":{"code":"GROUP_NOT_FOUND","message":"그룹을 찾을 수 없어요."}}` 형태를 공통으로 사용합니다. 프론트 분기는 고정된 `code`를 기준으로 하고, `message`는 사용자에게 표시할 문구로 사용합니다. 기존 오류 형식을 변경할 때는 호출부와 함께 조정합니다.
+- 그룹 데이터는 서버에서 요청자의 그룹 접근 권한을 확인합니다. 로그인 방식은 인증 API 계약에서 정하고, Mock 세션을 실제 인증으로 간주하지 않습니다.
+- 지도와 방문 API에서 행정동을 연결할 때는 행정안전부 행정동 코드 `adm_cd2`를 10자리 문자열로 사용합니다. 공개 API 필드 이름은 `camelCase`를 적용하며, 행정동 코드는 `regionCode`로 전달합니다. 경계 데이터 출처와 원본 버전은 해당 API 문서에 기록합니다.
+- 계약을 바꾸는 PR에는 영향받는 호출부와 Mock 변경을 함께 담거나 적용 순서를 적습니다. 성공 응답과 해당하는 오류·권한 사례를 검증합니다.
 
 ## 공유 이력과 충돌 처리
 
@@ -72,6 +98,6 @@
 | GitHub Actions | 다양한 검사를 수행하는 Workflow 최소 5개와 실제 실행 결과 |
 
 - Compose와 Kubernetes는 평가표의 대안 조건이며, 이 프로젝트는 Docker Compose를 사용합니다.
-- 현재 `ci.yml`은 **Workflow 1개, Job 2개**입니다. 최종 개수 조건은 아직 충족하지 않았습니다.
-- 향후 `quality.yml`, `test-web.yml`, `test-api.yml`, `test-worker.yml`, `compose-smoke.yml`, `e2e.yml`, `security.yml`로 확장할 계획입니다. 이름만 만들거나 같은 검사를 복제해 개수를 채우지 않습니다.
+- `ci.yml`은 프론트엔드 테스트·빌드와 백엔드 pytest를, `quality.yml`은 프론트엔드 lint를 실행합니다.
+- 최종 워크플로 구성은 `quality.yml`, `test-web.yml`, `test-api.yml`, `test-worker.yml`, `compose-smoke.yml`, `e2e.yml`, `security.yml`입니다. 각 워크플로는 담당 영역의 실제 검사를 실행합니다.
 - 유료 AI API는 CI에서 호출하지 않습니다. 영상 생성 검사는 Mock Provider와 테스트 데이터를 사용하도록 구성합니다.

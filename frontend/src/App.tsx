@@ -1,12 +1,49 @@
-import './App.css'
+import { BrowserRouter, Navigate, Route, Routes } from 'react-router'
+import { AuthProvider } from './features/auth/application/AuthProvider'
+import { GroupProvider } from './features/group/application/GroupProvider'
+import { WalletProvider } from './features/wallet/application/WalletProvider'
+import { ToastProvider } from './shared/components/toast/ToastProvider'
+import { GuestOnly, RequireAuth } from './shared/components/auth/RouteGuards'
+import { CreateGroupPage } from './pages/CreateGroupPage'
+import { GroupInvitePage } from './pages/GroupInvitePage'
+import { GroupsPage } from './pages/GroupsPage'
+import { LoginPage } from './pages/LoginPage'
+import { MapPage } from './pages/MapPage'
+import { VideoPage } from './pages/VideoPage'
+import { SignupPage } from './pages/SignupPage'
+import { UploadPage } from './pages/UploadPage'
+
+export function AppRoutes() {
+  return (
+    <Routes>
+      <Route path="/" element={<Navigate to="/groups" replace />} />
+      <Route path="/login" element={<GuestOnly><LoginPage /></GuestOnly>} />
+      <Route path="/signup" element={<GuestOnly><SignupPage /></GuestOnly>} />
+      <Route path="/groups" element={<RequireAuth><GroupsPage /></RequireAuth>} />
+      <Route path="/groups/new" element={<RequireAuth><CreateGroupPage /></RequireAuth>} />
+      <Route path="/groups/:groupId/invite" element={<RequireAuth><GroupInvitePage /></RequireAuth>} />
+      <Route path="/video" element={<Navigate to="/diary" replace />} />
+      <Route path="/map" element={<RequireAuth><MapPage /></RequireAuth>} />
+      <Route path="/diary" element={<RequireAuth><VideoPage /></RequireAuth>} />
+      <Route path="/upload" element={<RequireAuth><UploadPage /></RequireAuth>} />
+      <Route path="*" element={<Navigate to="/" replace />} />
+    </Routes>
+  )
+}
 
 function App() {
   return (
-    <main className="app">
-      <h1>우발적 (偶發的)</h1>
-      <p>우리들의 발걸음이 닿는 곳이 우리 땅이 된다.</p>
-      <p className="status">Week 1 초기 프론트엔드가 정상 실행 중입니다.</p>
-    </main>
+    <BrowserRouter>
+      <AuthProvider>
+        <GroupProvider>
+          <ToastProvider>
+            <WalletProvider>
+              <AppRoutes />
+            </WalletProvider>
+          </ToastProvider>
+        </GroupProvider>
+      </AuthProvider>
+    </BrowserRouter>
   )
 }
 

@@ -1,6 +1,7 @@
 :root {
-  color: #1f2937;
-  background-color: #f8fafc;
+  color: var(--ink);
+  background-color: var(--page);
+  font-family: var(--font);
 }
 
 * {
@@ -9,4 +10,7 @@
 
 body {
   margin: 0;
+  word-break: keep-all;
+  /* 띄어쓰기 없는 긴 글이 칸을 넘칠 때만 단어 중간에서 줄을 바꾼다. */
+  overflow-wrap: anywhere;
 }

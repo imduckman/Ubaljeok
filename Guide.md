@@ -175,7 +175,7 @@ docker compose logs --tail=100 api worker
 | 서비스 | 현재 역할 |
 | --- | --- |
 | `nginx` | 정적 프론트 제공, `/api/`를 `api:8000`으로 전달, 유일한 호스트 공개 포트 |
-| `api` | FastAPI `/health`, 미디어 볼륨 공유. DB·Redis 환경변수는 준비됐지만 업무 API는 아직 없음 |
+| `api` | 인증·그룹·사진·방문·게임 FastAPI, 미디어 볼륨 공유 |
 | `db` | PostgreSQL/PostGIS, `db_data`에 DB 저장 |
 | `redis` | 작업 큐 서버, `redis_data`에 데이터 저장 |
 | `worker` | Redis 큐를 기다리는 RQ 워커, FFmpeg 설치, API와 `media_data` 공유 |
@@ -234,7 +234,7 @@ python3.12 -m venv .venv
 ./.venv/bin/python -m pytest
 ```
 
-호스트에서 실행한 API는 Compose 내부 주소 `db`·`redis`에 바로 접근할 수 없습니다. 현재 `/health`에는 DB 연결이 필요 없으며, DB 기능을 추가하면 담당자와 로컬 연결 방법을 조율합니다.
+호스트에서 실행한 API는 Compose 내부 주소 `db`·`redis`에 바로 접근할 수 없습니다. 인증·그룹·사진·게임에는 실제 DB가 필요하므로 통합 실행은 Compose를 사용합니다. `/health` 성공만으로 DB 업무 흐름이 정상이라고 판단하지 않습니다. 기본 Compose는 DB·Redis 포트를 호스트에 공개하지 않습니다.
 
 ## 7. 수업 평가와 현재 한계
 
@@ -245,15 +245,15 @@ PR의 **Checks** 또는 저장소 **Actions**에서 최신 커밋을 확인합�
 | 계층적 Git·PR | 초기 통합·릴리스 PR 이력 있음. 팀원들의 실제 기능 PR·리뷰·수정 반영을 이어갈 것 |
 | Compose 3종류 이상·통신·볼륨 | 서비스 5개와 연결·볼륨 설정 있음. 전체 기동·통신·재기동 후 데이터 유지를 검증할 것 |
 | 수업 외 오픈소스 1개 이상 | 언어·DB 자체를 제외한 도구의 선택 이유·라이선스·기능 사용 위치를 기록할 것 |
-| Workflow 5개 이상 | 현재 `ci.yml` 1개, Job 2개. 다양한 검사를 수행하는 Workflow와 실행 결과를 추가할 것 |
+| Workflow 5개 이상 | 기준 develop에는 `ci.yml`, `quality.yml`, `test-api.yml`, `compose-smoke.yml` 4개. PR #48의 E2E와 영상 worker 검사는 통합 후 최신 커밋의 실제 실행 결과를 확인 |
 
 Workflow는 자동화 전체이고 Job은 그 안의 작업입니다. Job 2개가 Workflow 2개는 아닙니다. 최종 7개 Workflow로 확장할 계획은 [RULES.md](./RULES.md)에 있습니다.
 
 Compose와 Kubernetes는 평가표의 대안입니다. 조건을 위해 Kubernetes를 추가하거나, 브랜치 종류를 보여주기 위해 의미 없는 기능·가짜 장애를 만들 필요는 없습니다.
 
-초기 기반에서 확인된 것은 GitHub CI, 로컬 프론트 lint·빌드, 백엔드 pytest와 Compose 설정 검사입니다. 당시 Windows 로컬 Vitest는 정상 종료하지 않았고 Docker 엔진 문제로 전체 기동은 미검증입니다. 현재 작업에서는 기존 결과를 그대로 사용하지 말고 해당 변경의 결과를 확인합니다.
+초기 기반의 실행 실패 기록을 현재 상태로 재사용하지 않습니다. 현재 PR은 각 브랜치의 로컬 테스트·빌드와 GitHub 최신 커밋 결과로 판단합니다. 기본 CI 외에 실제 PostGIS·동시성 검사와 Compose 기동 검사가 구성되어 있습니다.
 
-로그인·그룹·지도·사진·코인·영상 기능, Alembic migrate 작업, 백업·복원, 워커·Compose·E2E 검사는 아직 완성된 것으로 간주하지 않습니다. 유료 AI API는 CI에서 호출하지 않습니다.
+로그인·그룹·지도·사진·게임과 일회성 migrate는 구현되어 있습니다. 영상, 백업·복원·E2E와 추가 리뷰 보완은 열린 PR의 병합·최종 연동 검사를 구분합니다. 실제 배포와 모바일 최종 검수는 별도입니다. 유료 AI API는 CI에서 호출하지 않습니다.
 
 ## 8. AI가 따를 작업 절차
 

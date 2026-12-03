@@ -1,0 +1,11 @@
+#!/bin/sh
+# 공식 Nginx entrypoint가 envsubst 전에 이 파일을 source한다.
+upload_mb="${MAX_UPLOAD_MB:-15}"
+case "$upload_mb" in ''|*[!0-9]*) echo 'MAX_UPLOAD_MB must be a positive integer' >&2; exit 1 ;; esac
+upload_mb=$(printf '%s' "$upload_mb" | sed 's/^0*//')
+upload_mb=${upload_mb:-0}
+if [ "$upload_mb" -lt 1 ] || [ "$upload_mb" -gt 1024 ]; then
+    echo 'MAX_UPLOAD_MB must be between 1 and 1024' >&2
+    exit 1
+fi
+export UPLOAD_BODY_LIMIT="$((upload_mb + 1))m"

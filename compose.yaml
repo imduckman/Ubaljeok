@@ -1,8 +1,12 @@
 services:
   nginx:
+    environment:
+      MAX_UPLOAD_MB: ${MAX_UPLOAD_MB:-15}
     build:
       context: .
       dockerfile: infra/nginx/Dockerfile
+      args:
+        MAX_UPLOAD_MB: ${MAX_UPLOAD_MB:-15}
     depends_on:
       api:
         condition: service_healthy
@@ -11,20 +15,24 @@ services:
     restart: unless-stopped
 
   api:
-    build:
+    build: &backend-build
       context: .
       dockerfile: backend/Dockerfile
     env_file:
       - .env
     environment:
+      APP_ORIGIN: ${APP_ORIGIN:-}
       DATABASE_URL: ${DATABASE_URL}
       REDIS_URL: ${REDIS_URL}
       MEDIA_ROOT: /app/media
+      MAX_UPLOAD_MB: ${MAX_UPLOAD_MB:-15}
     depends_on:
       db:
         condition: service_healthy
       redis:
         condition: service_healthy
+      migrate:
+        condition: service_completed_successfully
     volumes:
       - media_data:/app/media
     healthcheck:
@@ -35,10 +43,18 @@ services:
       start_period: 10s
     restart: unless-stopped
 
+  migrate:
+    build: *backend-build
+    environment:
+      DATABASE_URL: ${DATABASE_URL}
+    command: ["sh", "-ec", "alembic upgrade head && python -m app.scripts.load_regions"]
+    depends_on:
+      db:
+        condition: service_healthy
+    restart: "no"
+
   db:
     image: postgis/postgis:16-3.5
-    env_file:
-      - .env
     environment:
       POSTGRES_DB: ${POSTGRES_DB}
       POSTGRES_USER: ${POSTGRES_USER}
@@ -46,7 +62,7 @@ services:
     volumes:
       - db_data:/var/lib/postgresql/data
     healthcheck:
-      test: ["CMD-SHELL", "pg_isready -U ${POSTGRES_USER} -d ${POSTGRES_DB}"]
+      test: ["CMD-SHELL", "pg_isready -h 127.0.0.1 -U ${POSTGRES_USER} -d ${POSTGRES_DB}"]
       interval: 10s
       timeout: 5s
       retries: 5
@@ -54,12 +70,13 @@ services:
     restart: unless-stopped
 
   redis:
-    image: redis:7.4-alpine
-    command: redis-server --save 60 1 --loglevel warning
+    build:
+      context: .
+      dockerfile: infra/redis/Dockerfile
     volumes:
       - redis_data:/data
     healthcheck:
-      test: ["CMD", "redis-cli", "ping"]
+      test: ["CMD-SHELL", "redis-cli ping | grep -q '^PONG$'"]
       interval: 10s
       timeout: 5s
       retries: 5
@@ -74,13 +91,14 @@ services:
       - .env
     environment:
       REDIS_URL: ${REDIS_URL}
+      DATABASE_URL: ${DATABASE_URL}
       MEDIA_ROOT: /app/media
       RQ_QUEUES: ${RQ_QUEUES:-default}
     depends_on:
       redis:
         condition: service_healthy
       api:
-        condition: service_started
+        condition: service_healthy
     volumes:
       - media_data:/app/media
     restart: unless-stopped
