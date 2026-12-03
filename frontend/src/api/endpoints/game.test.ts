@@ -8,11 +8,21 @@ vi.mock('../client', () => ({
 
 import { request } from '../client'
 import { ApiError } from '../../shared/types/api'
+import { advanceSession } from '../session'
 
 const http = vi.mocked(request)
 const property = { regionCode: '4111759000', ownerGroupId: 101, ownerGroupName: '밥친구들', level: 'building' as const }
 
 afterEach(() => http.mockReset())
+
+it('동네별 동시 조회는 한 요청을 공유하고 계정 변경 후에는 다시 조회한다', async () => {
+  http.mockResolvedValue({ properties: [property] })
+  await Promise.all(Array.from({ length: 44 }, () => listProperties(999)))
+  expect(http).toHaveBeenCalledTimes(1)
+  advanceSession()
+  await listProperties(999)
+  expect(http).toHaveBeenCalledTimes(2)
+})
 
 it('reads the shared property board for a group', async () => {
   http.mockResolvedValueOnce({ properties: [property] })
