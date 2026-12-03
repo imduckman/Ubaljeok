@@ -1,12 +1,9 @@
 """선택 순서 유지, 세로 720p·30fps·faststart MP4. shell 실행/사용자 filter 삽입 없음."""
 import json
 import math
-import os
 import subprocess
-import textwrap
 import time
 from pathlib import Path
-from PIL import Image, ImageDraw, ImageFont
 from app.services.video_provider import VideoError
 
 
@@ -45,7 +42,7 @@ def probe(path: Path) -> dict:
 
 
 def edit_diary(photos: list[Path], representative_index: int, ai_clip: Path | None,
-               caption: str, music: str, directory: Path, *, style: str = "natural", whole_story: bool = False) -> Path:
+               music: str, directory: Path, *, style: str = "natural", whole_story: bool = False) -> Path:
     deadline = time.monotonic() + 180
     def encode(args):
         remaining = deadline - time.monotonic()
@@ -75,33 +72,13 @@ def edit_diary(photos: list[Path], representative_index: int, ai_clip: Path | No
     duration = float(probe(joined)["format"]["duration"])
     inputs = ["-i", str(joined)]
     output = directory / "result.mp4"
-    filters: list[str] = []
-    if caption:
-        layer = Image.new("RGBA", (720, 1280), (0, 0, 0, 0))
-        draw = ImageDraw.Draw(layer)
-        candidates = [os.getenv("VIDEO_FONT_PATH", ""),
-            "/usr/share/fonts/opentype/noto/NotoSansCJK-Regular.ttc",
-            "/System/Library/Fonts/AppleSDGothicNeo.ttc"]
-        font_path = next((p for p in candidates if p and Path(p).is_file()), None)
-        if not font_path:
-            raise VideoError("EDIT_FAILED")
-        font = ImageFont.truetype(font_path, 34)
-        label = "\n".join(textwrap.wrap(" ".join(caption.split()), 22))
-        draw.rounded_rectangle((28, 1000, 692, 1250), radius=20, fill=(0, 0, 0, 170))
-        draw.multiline_text((360, 1120), label, font=font, anchor="mm", align="center", fill="white", spacing=10)
-        layer.save(directory / "caption.png")
-        inputs += ["-loop", "1", "-i", str(directory / "caption.png")]
-        filters = ["-filter_complex", "[0:v][1:v]overlay=0:0:shortest=1[v]", "-map", "[v]"]
-    else:
-        filters = ["-map", "0:v:0"]
     if music == "default":
         # 직접 합성한 짧은 배경음. 외부 음원·라이선스 의존 없음.
-        audio_index = 2 if caption else 1
         inputs += ["-f", "lavfi", "-i", f"sine=frequency=261.63:duration={duration}:sample_rate=44100"]
-        audio = ["-map", f"{audio_index}:a:0", "-af", "volume=0.07,afade=t=in:d=1,afade=t=out:st=" + str(max(0, duration-1)) + ":d=1", "-c:a", "aac"]
+        audio = ["-map", "1:a:0", "-af", "volume=0.07,afade=t=in:d=1,afade=t=out:st=" + str(max(0, duration-1)) + ":d=1", "-c:a", "aac"]
     else:
         audio = ["-an"]
-    encode([*inputs, *filters, *audio, "-t", str(duration), "-c:v", "libx264", "-preset", "fast",
+    encode([*inputs, "-map", "0:v:0", *audio, "-t", str(duration), "-c:v", "libx264", "-preset", "fast",
                 "-threads", "1", "-pix_fmt", "yuv420p", "-movflags", "+faststart", str(output)])
     probe(output)
     return output

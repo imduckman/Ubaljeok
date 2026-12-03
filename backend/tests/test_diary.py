@@ -177,6 +177,7 @@ def test_mock_worker_mp4_range_group_cleanup(diary):
     run_video_job(job_id, session_factory=factory, media_root=root)
     job = client.get(f'/diary/jobs/{job_id}').json()['job']
     assert job['status'] == 'completed', job
+    assert job['caption'] == '우리들의 추억 % : 테스트'
     result = root / f'videos/{group}/{job_id}.mp4'
     metadata = probe(result)
     video = next(s for s in metadata['streams'] if s['codec_type'] == 'video')

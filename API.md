@@ -495,7 +495,7 @@ MapLibre에서 쓰는 수원시 행정동 경계입니다. 응답은 `applicatio
 }
 ```
 
-사진 3–5장, 중복 없음, 대표 사진은 선택 사진 중 하나, 모두 같은 그룹. style은 `drama/animation/cinematic/funny` (기존 `natural`도 호환). prompt·caption은 공백 정리 후 각각 0–200자·0–80자, 생략 시 빈 문자열. music은 `off/default`, 기본 off. 실제 모드는 OpenRouter·Seedance를 사용한다. `externalShareAccepted: true`와 `externalShareScope: "all_photos"`가 모두 있어야 하며, 선택한 사진 전체를 순서대로 참고 이미지로 전송한다. 대표 사진 ID는 화면 표시용이다. 생성되어 돌아온 세로 영상에 선택한 자막과 배경음을 적용한다.
+사진 3–5장, 중복 없음, 대표 사진은 선택 사진 중 하나, 모두 같은 그룹. style은 `drama/animation/cinematic/funny` (기존 `natural`도 호환). prompt·caption은 공백 정리 후 각각 0–200자·0–80자, 생략 시 빈 문자열. music은 `off/default`, 기본 off. 실제 모드는 OpenRouter·Seedance를 사용한다. `externalShareAccepted: true`와 `externalShareScope: "all_photos"`가 모두 있어야 하며, 선택한 사진 전체를 순서대로 참고 이미지로 전송한다. 대표 사진 ID는 화면 표시용이다. 생성된 세로 영상에 선택한 배경음을 적용한다. `caption`은 완성 화면과 영상 목록의 제목으로 사용한다. MP4에는 제목을 합성하지 않는다.
 
 ```json
 {"job":{"id":1,"groupId":10,"status":"queued","mode":"mock","style":"cinematic","photoIds":[1,2,3],"representativePhotoId":2,"prompt":"노을 속 청춘 영화처럼","caption":"우리의 하루","music":"off","createdAt":"2026-12-02T00:00:00+00:00","updatedAt":"2026-12-02T00:00:00+00:00","errorCode":null,"retryable":false,"retryAfterSeconds":5,"resultUrl":null}}

@@ -49,7 +49,7 @@ def run_video_job(job_id: int, *, session_factory=None, media_root: Path | None 
                     ordered.append(target)
                 representative = job.photo_ids.index(job.representative_photo_id)
                 all_references = job.all_photo_references
-                style, prompt, caption, music = job.style, job.prompt, job.caption, job.music
+                style, prompt, music = job.style, job.prompt, job.music
                 group_id, mode = job.group_id, job.mode
                 provider_id = job.provider_job_id
                 provider_request_key = job.provider_request_key
@@ -121,7 +121,7 @@ def run_video_job(job_id: int, *, session_factory=None, media_root: Path | None 
                 job.status = "editing"
                 db.commit()
             result = edit_diary(
-                ordered, representative, ai_clip, caption, music, directory,
+                ordered, representative, ai_clip, music, directory,
                 style=style, whole_story=all_references,
             )
             with factory() as db:
