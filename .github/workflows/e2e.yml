@@ -1,0 +1,60 @@
+name: E2E
+
+on:
+  pull_request:
+  push:
+    branches: [develop, main]
+
+permissions:
+  contents: read
+
+jobs:
+  core-flow:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    env:
+      COMPOSE_PROJECT_NAME: ubaljeok-e2e
+      NGINX_PORT: "18080"
+      E2E_BASE_URL: http://localhost:18080
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: npm
+          cache-dependency-path: e2e/package-lock.json
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Backup tool failure guards
+        run: python -m unittest discover -s scripts
+      - name: Install browser test dependencies
+        working-directory: e2e
+        run: |
+          npm ci
+          npx playwright install --with-deps chromium
+      - name: Start real API and create synthetic EXIF photo
+        run: |
+          cp .env.example .env
+          docker compose up --build -d --wait --wait-timeout 120
+          mkdir -p e2e/fixtures
+          docker compose exec -T api python - < e2e/create_fixture.py > e2e/fixtures/generated.json
+      - name: Login, group, upload, map, wallet and purchase
+        working-directory: e2e
+        run: npm test
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: e2e-results
+          path: |
+            e2e/playwright-report/
+            e2e/test-results/
+          retention-days: 7
+      - name: Container diagnostics
+        if: failure()
+        run: |
+          docker compose ps -a
+          docker compose logs --no-color --tail=80
+      - name: Remove isolated test volumes
+        if: always()
+        run: docker compose down --volumes
