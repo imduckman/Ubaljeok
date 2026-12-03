@@ -17,6 +17,7 @@ services:
     env_file:
       - .env
     environment:
+      APP_ORIGIN: ${APP_ORIGIN:-}
       DATABASE_URL: ${DATABASE_URL}
       REDIS_URL: ${REDIS_URL}
       MEDIA_ROOT: /app/media
@@ -49,8 +50,6 @@ services:
 
   db:
     image: postgis/postgis:16-3.5
-    env_file:
-      - .env
     environment:
       POSTGRES_DB: ${POSTGRES_DB}
       POSTGRES_USER: ${POSTGRES_USER}
@@ -86,6 +85,7 @@ services:
       - .env
     environment:
       REDIS_URL: ${REDIS_URL}
+      DATABASE_URL: ${DATABASE_URL}
       MEDIA_ROOT: /app/media
       RQ_QUEUES: ${RQ_QUEUES:-default}
     depends_on:

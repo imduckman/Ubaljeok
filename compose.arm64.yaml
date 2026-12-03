@@ -1,0 +1,5 @@
+# Apple Silicon: upstream PostGIS 16-3.5 has no ARM64 manifest.
+# docker compose -f compose.yaml -f compose.arm64.yaml up --build -d
+services:
+  db:
+    platform: linux/amd64

@@ -75,7 +75,7 @@ export function SignupForm() {
           label="아이디"
           name="loginId"
           autoComplete="username"
-          placeholder="영문 소문자, 숫자, _ 4–20자"
+          placeholder="영문 소문자, 숫자 4–30자"
           value={loginId}
           onChange={(event) => setLoginId(event.target.value.trim().toLowerCase())}
           errorMessage={errors.loginId}

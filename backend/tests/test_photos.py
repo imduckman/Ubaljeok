@@ -274,6 +274,7 @@ def test_download_strips_gps_and_checks_group(
     res = owner.get(f"/photos/{photo_id}/file")
     assert res.status_code == 200
     assert res.headers["content-type"] == "image/jpeg"
+    assert res.headers["cache-control"] == "private, no-store"
     saved = Image.open(io.BytesIO(res.content))
     assert saved.getexif().get_ifd(0x8825) == {}
     assert len(saved.getexif()) == 0
