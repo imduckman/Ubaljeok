@@ -38,7 +38,7 @@ class MemberOut(ApiModel):
 class GroupOut(ApiModel):
     """그룹 생성·참여·목록·상세가 모두 같은 모양으로 응답한다(프론트 카드에 바로 사용).
 
-    지갑 잔액(walletBalance)은 지갑 기능(3주차)이 생기면 추가한다.
+    공동 지갑 잔액(walletBalance)과 방문 동네 수를 함께 반환한다.
     """
 
     id: int
