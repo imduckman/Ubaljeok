@@ -11,6 +11,7 @@ from app.api.deps import CurrentUser, DbSession, GroupMembership, ensure_group_m
 from app.core.errors import AppError
 from app.core.db_errors import is_unique_conflict
 from app.core.security import new_invite_code
+from app.models.video import VideoJob
 from app.models import Group, GroupDeletion, GroupMember, Photo, User, Visit, Wallet
 from app.services import storage
 from app.schemas.group import (
@@ -147,19 +148,23 @@ def _finish_deletion(db: Session, group_id: int, media_root: Path) -> None:
     if pending is None:
         return
     try:
-        # 그룹 경로 자체가 링크면 외부 대상을 따라가지 않고 링크만 제거한다.
-        directory = media_root.resolve() / "photos" / str(group_id)
-        storage.resolve(media_root, "photos")
-        if directory.is_symlink():
-            directory.unlink()
+        # 사진·영상 그룹 경로가 링크면 외부 대상 대신 링크만 제거한다.
+        directories = []
+        for folder in ("photos", "videos"):
+            storage.resolve(media_root, folder)
+            directory = media_root.resolve() / folder / str(group_id)
+            if directory.is_symlink():
+                directory.unlink()
+            directories.append(directory)
         for relative in pending.file_paths:
             storage.remove_file(media_root, relative)
-        # DB에 없는 중간 저장 파일도 이 그룹의 사진 디렉터리에서 정리한다.
-        storage.resolve(media_root, f"photos/{group_id}")
-        if directory.is_symlink():
-            directory.unlink()
-        elif directory.exists():
-            shutil.rmtree(directory)
+        # DB에 없는 중간 저장 파일도 이 그룹의 사진·영상 디렉터리에서 정리한다.
+        for directory in directories:
+            storage.resolve(media_root, f"{directory.parent.name}/{group_id}")
+            if directory.is_symlink():
+                directory.unlink()
+            elif directory.exists():
+                shutil.rmtree(directory)
     except (OSError, ValueError):
         db.rollback()
         raise AppError(
@@ -171,6 +176,7 @@ def _finish_deletion(db: Session, group_id: int, media_root: Path) -> None:
 
 def _remove_group(db: Session, group: Group, user_id: int, media_root: Path) -> None:
     paths = list(db.scalars(select(Photo.file_path).where(Photo.group_id == group.id)))
+    paths.extend(p for p in db.scalars(select(VideoJob.result_path).where(VideoJob.group_id == group.id)) if p)
     db.add(GroupDeletion(group_id=group.id, requested_by=user_id, file_paths=paths))
     # 기존 DB CASCADE로 멤버·사진·방문을 삭제하고 파일 정리용 기록을 남긴다.
     db.execute(delete(Group).where(Group.id == group.id))

@@ -98,17 +98,21 @@ def test_expired_sessions_cleanup_preserves_active_session(client, login):
     assert client.get('/auth/me').status_code == 401
 
 
-def test_group_symlink_cleanup_does_not_delete_external_target(client, login, tmp_path):
+@pytest.mark.parametrize('folder', ['photos', 'videos'])
+def test_group_symlink_cleanup_does_not_delete_external_target(client, login, tmp_path, folder):
     login(client,'linktest')
     group_id = client.post('/groups',json={'name':'링크 검증'}).json()['group']['id']
     assert upload(client,group_id,make_jpeg(GPS_PAJANG,recent())).status_code == 201
-    directory = tmp_path/'media'/'photos'/str(group_id)
+    directory = tmp_path/'media'/folder/str(group_id)
+    if folder == 'videos':
+        directory.mkdir(parents=True)
+        (directory/'result.mp4').write_bytes(b'synthetic-video')
     outside = tmp_path/'outside'
     directory.rename(outside)
     directory.symlink_to(outside,target_is_directory=True)
     assert client.delete(f'/groups/{group_id}').status_code == 204
     assert not directory.is_symlink()
-    assert len(list(outside.glob('*.jpg'))) == 1
+    assert len(list(outside.iterdir())) == 1
 
 
 def test_remove_file_rejects_parent_escape_and_unlinks_only_file_link(tmp_path):

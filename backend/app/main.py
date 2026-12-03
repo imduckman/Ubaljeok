@@ -1,6 +1,7 @@
 from fastapi import FastAPI
+from app.core import video_log  # noqa: F401 — opaque provider input URLs must not enter access logs
 
-from app.api import auth, game, groups, photos, visits, wallet
+from app.api import auth, diary, game, groups, photos, visits, wallet
 from app.core.errors import register_error_handlers
 from app.core.origin import register_origin_check
 from app.regions import router as regions_router
@@ -19,6 +20,7 @@ app.include_router(photos.router)
 app.include_router(visits.router)
 app.include_router(wallet.router)
 app.include_router(game.router)
+app.include_router(diary.router)
 
 
 @app.get("/health")
