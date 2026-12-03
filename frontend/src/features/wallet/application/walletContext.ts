@@ -13,6 +13,8 @@ export interface SettlementAnnouncement {
   regionName: string
   /** `POST /api/photos` 응답의 settlement. 없으면 아무 알림도 띄우지 않는다. */
   settlement: Settlement | undefined
+  /** 묶음 업로드는 settlement로 잔액·Toast만 갱신하고, 완료 후 reward로 카드를 표시한다. */
+  presentation?: 'all' | 'settlement' | 'reward'
 }
 
 export interface WalletContextValue {

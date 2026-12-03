@@ -14,8 +14,10 @@ import {
   type Property,
   type PropertyChangeResult,
 } from '../../features/game/domain/Property'
-import { getMockProperty, listMockProperties, setMockProperty } from './mockProperties'
-import { hasEligibleMockVisit } from './mockVisits'
+import { getMockProperty, listMockProperties, setMockProperty, removeMockGroupProperties } from './mockProperties'
+import { hasEligibleMockVisit, recordMockVisit, getMockVisitMap, removeMockGroupVisits } from './mockVisits'
+import { clearMockPhotoKeys } from './mockPhotoState'
+import type { RegionPhoto } from '../../features/visit/domain/RegionDetail'
 
 interface StoredUser extends User {
   password: string
@@ -146,10 +148,16 @@ function requireSession(database: MockDatabase): StoredUser {
 
 function findMyGroup(database: MockDatabase, groupId: number, userId: number): Group {
   const group = database.groups.find((candidate) => candidate.groupId === groupId)
-  if (!group || !group.members.some((member) => member.userId === userId)) {
-    throw new ApiError(404, 'GROUP_NOT_FOUND', '이미 없어졌거나 내가 속하지 않은 그룹이에요.')
-  }
+  if (!group) throw new ApiError(404, 'NOT_FOUND', '그룹을 찾을 수 없어요.')
+  if (!group.members.some(member => member.userId === userId)) throw new ApiError(403, 'NOT_GROUP_MEMBER', '이 그룹의 멤버만 볼 수 있어요.')
   return group
+}
+
+function clearGroupData(database: MockDatabase, groupId: number) {
+  database.transactions = database.transactions?.filter(row => row.groupId !== groupId)
+  removeMockGroupProperties(groupId)
+  removeMockGroupVisits(groupId)
+  clearMockPhotoKeys(groupId)
 }
 
 function createInviteCode(database: MockDatabase): string {
@@ -199,8 +207,9 @@ export const mockServer = {
     return user ? toUser(user) : null
   },
 
-  async listMyGroups(): Promise<Group[]> {
+  async listMyGroups(signal?: AbortSignal): Promise<Group[]> {
     await delay()
+    signal?.throwIfAborted()
     const database = load()
     const user = requireSession(database)
     return database.groups.filter((group) => group.members.some((member) => member.userId === user.userId))
@@ -228,7 +237,7 @@ export const mockServer = {
     await delay()
     const database = load()
     const user = requireSession(database)
-    const group = database.groups.find((candidate) => candidate.inviteCode === inviteCode)
+    const group = database.groups.find((candidate) => candidate.inviteCode === inviteCode.trim().toUpperCase())
     if (!group) throw new ApiError(404, 'INVITE_NOT_FOUND', '코드를 찾을 수 없어요. 다시 확인해 주세요.')
     if (group.members.some((member) => member.userId === user.userId)) {
       throw new ApiError(409, 'ALREADY_MEMBER', '이미 들어가 있는 그룹이에요.')
@@ -250,6 +259,7 @@ export const mockServer = {
     database.groups = next
       ? database.groups.map((candidate) => (candidate.groupId === groupId ? next : candidate))
       : database.groups.filter((candidate) => candidate.groupId !== groupId)
+    if (!next) clearGroupData(database, groupId)
     save(database)
   },
 
@@ -262,6 +272,7 @@ export const mockServer = {
       throw new ApiError(403, 'NOT_GROUP_OWNER', '그룹장만 그룹을 삭제할 수 있어요.')
     }
     database.groups = database.groups.filter((candidate) => candidate.groupId !== groupId)
+    clearGroupData(database, groupId)
     save(database)
   },
 
@@ -333,6 +344,21 @@ export const mockServer = {
    * 보상을 주고, 그 동네가 다른 그룹 랜드마크면 min(잔액, 30) 통행료를 주인 그룹에게 옮긴다.
    * 영수증에도 같은 거래가 쌓인다.
    */
+  recordPhotoVisit(groupId: number, regionCode: string, visitDate: string, eligible: boolean, photo: RegionPhoto) {
+    const database = load()
+    const user = requireSession(database)
+    const group = findMyGroup(database, groupId, user.userId)
+    const wasVisited = getMockVisitMap(groupId).regions.some(region => region.regionCode === regionCode)
+    const rewardedBefore = (database.transactions ?? []).some(row => row.groupId === groupId && row.regionCode === regionCode && (row.type === 'first_visit' || row.type === 'revisit'))
+    const visit = recordMockVisit(groupId, regionCode, visitDate, eligible, photo)
+    if (!wasVisited) group.visitedRegionCount = (group.visitedRegionCount ?? 0) + 1
+    save(database)
+    const settlement = visit.becameEligible
+      ? this.settleVisitForDemo(groupId, regionCode, rewardedBefore ? 10 : 100)
+      : { reward: 0, tollPaid: 0, balance: group.walletBalance ?? 0 }
+    return { visit, settlement }
+  },
+
   settleVisitForDemo(groupId: number, regionCode: string, reward: number): { reward: number; tollPaid: number; balance: number } {
     const database = load()
     const group = database.groups.find((candidate) => candidate.groupId === groupId)

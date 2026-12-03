@@ -31,7 +31,7 @@ export function WalletSheet({
   isLoading,
   errorMessage,
   onRetry,
-  history = { status: 'ready', transactions: [], balance: 0, hasMore: false },
+  history,
   regionNameOf = () => '',
   onRetryHistory = () => {},
   isOpen,
@@ -44,8 +44,8 @@ export function WalletSheet({
       title={<span className={styles.title}>지갑</span>}
       onClose={onClose}
     >
-      {isLoading ? <p role="status">지갑을 불러오는 중이에요.</p> : null}
-      {errorMessage ? (
+      {isLoading && !history ? <p role="status">지갑을 불러오는 중이에요.</p> : null}
+      {errorMessage && !history ? (
         <div>
           <p role="alert">{errorMessage}</p>
           <Button variant="secondary" onClick={onRetry}>다시 불러오기</Button>
@@ -65,7 +65,7 @@ export function WalletSheet({
       <section className={styles.receiptPocket} aria-label="영수증">
         <p className={styles.pocketLabel}>영수증</p>
         <div className={styles.receipt}>
-          <WalletReceipt state={history} regionNameOf={regionNameOf} onRetry={onRetryHistory} />
+          <WalletReceipt state={history ?? { status: 'ready', transactions: [], balance: 0, hasMore: false }} regionNameOf={regionNameOf} onRetry={onRetryHistory} />
           <p className={styles.receiptNote}>위치 정보가 없거나 30일이 지난 사진은 지도에만 남고 코인은 받을 수 없어요.</p>
         </div>
       </section>

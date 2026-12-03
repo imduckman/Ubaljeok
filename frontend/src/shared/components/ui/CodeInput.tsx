@@ -50,8 +50,9 @@ export function CodeInput({ label, value, onChange, length = 6, errorMessage }: 
         autoCapitalize="characters"
         inputMode="text"
         aria-invalid={Boolean(errorMessage)}
+        aria-describedby={errorMessage ? `${inputId}-error` : undefined}
       />
-      {errorMessage ? <p className={styles.error}>{errorMessage}</p> : null}
+      {errorMessage ? <p id={`${inputId}-error`} role="alert" className={styles.error}>{errorMessage}</p> : null}
     </div>
   )
 }

@@ -1,6 +1,7 @@
 import { request, USE_MOCK_API } from '../client'
 import { mockServer } from '../mock/mockServer'
 import type { Property, PropertyChangeResult } from '../../features/game/domain/Property'
+import { sessionRevision } from '../session'
 
 /** 소유 정보를 바꾼 뒤 지도·동네 카드가 다시 불러오도록 알리는 이벤트 이름 */
 export const PROPERTIES_CHANGED_EVENT = 'ubaljeok:properties-changed'
@@ -8,12 +9,17 @@ export const PROPERTIES_CHANGED_EVENT = 'ubaljeok:properties-changed'
 /** 같은 그룹의 소유 정보는 잠깐 동안 한 번만 불러온다 (지도 건물 아이콘이 동네마다 묻기 때문). */
 const CACHE_MS = 3000
 const cache = new Map<number, { at: number; promise: Promise<Property[]> }>()
+let cacheRevision = sessionRevision()
 
 /**
  * 모든 그룹이 함께 쓰는 지도판의 소유 정보 (MVP-IMPLEMENTATION.md 4장 `GET /api/game/properties`).
  * 조회 실패는 빈 소유권 목록으로 바꾸지 않고 화면에 전달한다.
  */
 export function listProperties(groupId: number): Promise<Property[]> {
+  if (cacheRevision !== sessionRevision()) {
+    cache.clear()
+    cacheRevision = sessionRevision()
+  }
   const cached = cache.get(groupId)
   if (cached && Date.now() - cached.at < CACHE_MS) return cached.promise
 

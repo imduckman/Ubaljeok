@@ -4,6 +4,7 @@ import { GroupContext, type GroupContextValue } from '../features/group/applicat
 import { WalletContext } from '../features/wallet/application/walletContext'
 import { ToastProvider } from '../shared/components/toast/ToastProvider'
 import { UploadPage } from './UploadPage'
+import { mockServer } from '../api/mock/mockServer'
 
 const group = { groupId: 101, name: '밥친구들', inviteCode: 'WK7Q2M', members: [] }
 
@@ -47,6 +48,8 @@ const announceSettlement = vi.fn()
 
 const jpeg = (name: string) => new File([new Uint8Array(2048)], name, { type: 'image/jpeg' })
 
+beforeEach(async () => { await mockServer.login({ loginId: 'demo', password: 'demo1234' }) })
+
 beforeAll(() => {
   URL.createObjectURL = vi.fn(() => 'blob:preview')
   URL.revokeObjectURL = vi.fn()
@@ -79,9 +82,10 @@ describe('UploadPage', () => {
     expect(screen.getByText('동네를 골라주세요')).toBeTruthy()
 
     // 묶음이 끝나면 성공·확인 필요 Toast를 띄우고, 올린 사진은 지갑 정산 알림으로 넘긴다
-    expect(screen.getByText('사진 1장을 올렸어요')).toBeTruthy()
+    // 코인 정산이 있으면 WalletProvider가 알리므로 일반 성공 Toast를 중복 표시하지 않는다.
+    expect(screen.queryByText('사진 1장을 올렸어요')).toBeNull()
     expect(screen.getByText('1장은 확인이 필요해요')).toBeTruthy()
-    expect(announceSettlement).toHaveBeenCalledWith(expect.objectContaining({ groupId: 101, groupName: '밥친구들', settlement: undefined }))
+    expect(announceSettlement).toHaveBeenCalledWith(expect.objectContaining({ groupId: 101, groupName: '밥친구들', settlement: expect.objectContaining({ reward: expect.any(Number) }) }))
 
     fireEvent.click(screen.getByRole('button', { name: '동네 고르기' }))
     const sheet = await screen.findByRole('dialog', { name: '어느 동네에서 찍었나요?' })
@@ -89,7 +93,7 @@ describe('UploadPage', () => {
     fireEvent.click(regionButton[1])
 
     // 한 장만 따로 올린 결과도 Toast로 알린다 (Toast는 3초 뒤 사라지므로 먼저 확인)
-    const toast = await screen.findByRole('status', undefined, { timeout: 4000 })
+    const toast = await screen.findByText(/에 기록했어요$/, undefined, { timeout: 4000 })
     expect(toast.textContent).toMatch(/에 기록했어요/)
     // 같은 사유 문구가 결과 목록과 Toast 설명에 함께 보인다
     expect(screen.getAllByText('위치 정보가 없어 직접 고른 동네로 기록했어요').length).toBeGreaterThan(0)

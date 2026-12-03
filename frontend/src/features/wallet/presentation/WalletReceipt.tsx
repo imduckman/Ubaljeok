@@ -30,13 +30,13 @@ export function WalletReceipt({ state, regionNameOf, onRetry }: WalletReceiptPro
       </div>
     )
   }
-  if (state.transactions.length === 0) {
-    return <p className={styles.receiptEmpty}>코인을 받거나 쓰면 영수증이 여기에 쌓여요.</p>
-  }
 
   const days = buildReceipt(state.transactions, state.balance)
   return (
     <>
+      {state.refreshing ? <p role="status">영수증을 다시 불러오는 중이에요.</p> : null}
+      {state.errorMessage ? <div role="alert">{state.errorMessage}<button type="button" className={styles.receiptRetry} onClick={onRetry}>다시 불러오기</button></div> : null}
+      {state.transactions.length === 0 ? <p className={styles.receiptEmpty}>코인을 받거나 쓰면 영수증이 여기에 쌓여요.</p> : null}
       {days.map((day) => (
         <section key={day.date} className={styles.receiptDay} aria-label={day.date}>
           <h3 className={styles.receiptDate}>{day.date}</h3>

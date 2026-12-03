@@ -91,7 +91,7 @@ export function SignupForm() {
           errorMessage={errors.password}
         />
       </div>
-      {errors.form ? <p className={styles.formError}>{errors.form}</p> : null}
+      {errors.form ? <p className={styles.formError} role="alert">{errors.form}</p> : null}
       <Button type="submit" fullWidth isLoading={isSubmitting} style={{ marginTop: 'auto' }}>
         가입하고 시작하기
       </Button>

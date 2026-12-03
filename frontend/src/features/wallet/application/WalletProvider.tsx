@@ -13,7 +13,7 @@ export function WalletProvider({ children }: { children: ReactNode }) {
   const [balances, setBalances] = useState<Record<number, number>>({})
   const [loadStates, setLoadStates] = useState<WalletContextValue['loadStates']>({})
   const [recentChanges, setRecentChanges] = useState<Record<number, number>>({})
-  const [reward, setReward] = useState<CoinReward | null>(null)
+  const [rewards, setRewards] = useState<CoinReward[]>([])
   const changeTimers = useRef(new Map<number, number>())
   const balanceVersions = useRef(new Map<number, number>())
 
@@ -57,16 +57,18 @@ export function WalletProvider({ children }: { children: ReactNode }) {
   }, [])
 
   const announceSettlement = useCallback(
-    ({ groupId, groupName, regionCode, regionName, settlement }: SettlementAnnouncement) => {
+    ({ groupId, groupName, regionCode, regionName, settlement, presentation = 'all' }: SettlementAnnouncement) => {
       if (!settlement) return
-      balanceVersions.current.set(groupId, (balanceVersions.current.get(groupId) ?? 0) + 1)
-      setBalances((previous) => ({ ...previous, [groupId]: settlement.balance }))
-      setLoadStates((previous) => ({ ...previous, [groupId]: { isLoading: false, errorMessage: null } }))
-      const change = settlement.reward - settlement.tollPaid
-      if (change !== 0) showChange(groupId, change)
-      describeSettlement(settlement, regionName).forEach((notice) => showToast({ tone: 'coin', ...notice }))
-      if (isFirstVisitReward(settlement)) {
-        setReward({ groupName, regionCode, regionName, amount: settlement.reward, balance: settlement.balance })
+      if (presentation !== 'reward') {
+        balanceVersions.current.set(groupId, (balanceVersions.current.get(groupId) ?? 0) + 1)
+        setBalances((previous) => ({ ...previous, [groupId]: settlement.balance }))
+        setLoadStates((previous) => ({ ...previous, [groupId]: { isLoading: false, errorMessage: null } }))
+        const change = settlement.reward - settlement.tollPaid
+        if (change !== 0) showChange(groupId, change)
+        describeSettlement(settlement, regionName).forEach((notice) => showToast({ tone: 'coin', ...notice }))
+      }
+      if (presentation !== 'settlement' && isFirstVisitReward(settlement)) {
+        setRewards(previous => [...previous, { groupName, regionCode, regionName, amount: settlement.reward, balance: settlement.balance }])
       }
     },
     [showChange, showToast],
@@ -95,7 +97,7 @@ export function WalletProvider({ children }: { children: ReactNode }) {
   return (
     <WalletContext.Provider value={value}>
       {children}
-      {reward ? <CoinRewardSheet reward={reward} onClose={() => setReward(null)} /> : null}
+      {rewards[0] ? <CoinRewardSheet reward={rewards[0]} onClose={() => setRewards(previous => previous.slice(1))} /> : null}
     </WalletContext.Provider>
   )
 }

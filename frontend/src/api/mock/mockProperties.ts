@@ -21,3 +21,9 @@ export function getMockProperty(regionCode: string): Property | undefined {
 export function setMockProperty(property: Property) {
   properties.set(property.regionCode, { ...property })
 }
+
+export function removeMockGroupProperties(groupId: number) {
+  for (const [code, property] of properties) {
+    if (property.ownerGroupId === groupId) properties.delete(code)
+  }
+}

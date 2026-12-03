@@ -27,7 +27,7 @@ export function TextField({ label, errorMessage, helperMessage, id, ...rest }: T
         {...rest}
       />
       {message ? (
-        <p id={messageId} className={hasError ? styles.error : styles.helper}>
+        <p id={messageId} role={hasError ? 'alert' : undefined} className={hasError ? styles.error : styles.helper}>
           {message}
         </p>
       ) : null}
