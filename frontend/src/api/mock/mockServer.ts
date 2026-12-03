@@ -199,8 +199,9 @@ export const mockServer = {
     return user ? toUser(user) : null
   },
 
-  async listMyGroups(): Promise<Group[]> {
+  async listMyGroups(signal?: AbortSignal): Promise<Group[]> {
     await delay()
+    signal?.throwIfAborted()
     const database = load()
     const user = requireSession(database)
     return database.groups.filter((group) => group.members.some((member) => member.userId === user.userId))

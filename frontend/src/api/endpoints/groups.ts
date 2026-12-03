@@ -27,9 +27,9 @@ function toGroup(group: GroupDetail): Group {
   }
 }
 
-export async function listMyGroups(): Promise<Group[]> {
-  if (USE_MOCK_API) return mockServer.listMyGroups()
-  const { groups } = await request<{ groups: GroupDetail[] }>('/groups')
+export async function listMyGroups(signal?: AbortSignal): Promise<Group[]> {
+  if (USE_MOCK_API) return mockServer.listMyGroups(signal)
+  const { groups } = await request<{ groups: GroupDetail[] }>('/groups', { signal })
   return groups.map(toGroup)
 }
 
