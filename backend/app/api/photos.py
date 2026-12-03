@@ -1,5 +1,6 @@
 """사진 업로드 → 동네 판정 → 방문 기록, 정제 사진 내려받기."""
 
+import logging
 from datetime import UTC, date, datetime, timedelta
 from pathlib import Path
 from typing import Annotated
@@ -16,11 +17,13 @@ from app.core.errors import AppError
 from app.models import Photo, Region, Visit
 from app.schemas.photo import PhotoOut, PhotoUploadResponse, SettlementOut, UploadVisitOut
 from app.services import storage
+from app.services.game_lock import lock_game_write
 from app.services.photo_processing import KST, UnsupportedImageError, process_upload
 from app.services.regions import RegionLookup, get_region_lookup
 from app.services.wallet import Settlement, settle_visit_reward, wallet_balance
 
 router = APIRouter(prefix="/photos", tags=["photos"])
+logger = logging.getLogger(__name__)
 
 REWARD_WINDOW = timedelta(days=30)  # 업로드 시점 기준 최근 30일 사진만 보상 대상
 FUTURE_TOLERANCE = timedelta(minutes=10)  # 휴대폰 시계 오차 허용
@@ -127,8 +130,9 @@ def upload_photo(
     file: Annotated[UploadFile, File()],
     region_code: Annotated[str | None, Form(alias="regionCode")] = None,
 ) -> PhotoUploadResponse:
-    # 그룹 삭제·탈퇴와 업로드를 같은 그룹 행에서 직렬화한다.
-    ensure_group_member(db, group_id, user.id, for_update=True)
+    # 무권한 요청은 먼저 거절하되 이미지 디코딩 중에는 게임 쓰기를 막지 않는다.
+    ensure_group_member(db, group_id, user.id)
+    db.rollback()  # 읽기 트랜잭션·DB 연결을 반환하고 기존 멤버십 캐시도 만료한다.
 
     raw = _read_limited(file)
     try:
@@ -136,6 +140,8 @@ def upload_photo(
     except UnsupportedImageError:
         raise AppError(415, "UNSUPPORTED_FORMAT", "JPEG 사진만 올릴 수 있어요.") from None
 
+    # 이미지 처리 중 탈퇴·삭제됐을 수 있으므로 쓰기 잠금 아래서 권한을 다시 확인한다.
+    ensure_group_member(db, group_id, user.id, for_update=True)
     duplicate = select(Photo.id).where(
         Photo.group_id == group_id, Photo.original_sha256 == processed.original_sha256
     )
@@ -174,13 +180,27 @@ def upload_photo(
         reward_eligible=eligible,
         ineligible_reason=reason,
     )
-    db.add(photo)
     try:
+        db.add(photo)
         db.commit()
-    except IntegrityError:
-        db.rollback()
-        storage.remove_file(media_root, relative)
-        raise _duplicate() from None
+    except Exception as error:
+        duplicate_found = False
+        try:
+            db.rollback()
+            # 이전 연결의 COMMIT이 아직 끝나지 않았다면 같은 잠금의 해제를 기다린다.
+            lock_game_write(db)
+            # 커밋 응답만 유실됐을 수 있다. 새 조회로 미참조가 확인된 파일만 삭제한다.
+            persisted = db.scalar(select(Photo.id).where(Photo.file_path == relative))
+            if persisted is None:
+                storage.remove_file(media_root, relative)
+            if isinstance(error, IntegrityError):
+                duplicate_found = db.scalar(duplicate) is not None
+        except Exception:
+            # DB 상태를 확인할 수 없으면 정상 파일을 지우지 않는다. 원래 오류를 보존한다.
+            logger.exception("사진 저장 실패 후 파일 참조 확인·정리를 완료하지 못했습니다: %s", relative)
+        if duplicate_found:
+            raise _duplicate() from None
+        raise
 
     return PhotoUploadResponse(
         photo=PhotoOut(
