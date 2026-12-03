@@ -2,7 +2,8 @@
 import type { Settlement } from '../../wallet/domain/Wallet'
 
 export const MAX_PHOTOS_PER_UPLOAD = 10
-export const MAX_UPLOAD_MB = 15
+const configuredUploadMb = Number(import.meta.env.VITE_MAX_UPLOAD_MB ?? 15)
+export const MAX_UPLOAD_MB = Number.isInteger(configuredUploadMb) && configuredUploadMb >= 1 && configuredUploadMb <= 1024 ? configuredUploadMb : 15
 const MAX_UPLOAD_BYTES = MAX_UPLOAD_MB * 1024 * 1024
 
 export type LocationSource = 'exif' | 'manual'
