@@ -112,6 +112,7 @@ pytest
 - 요청·업로드 설정 통합 참고: [`docs/REQUEST-SAFETY.md`](./docs/REQUEST-SAFETY.md)
 - 협업 규칙: [`RULES.md`](./RULES.md)
 - 팀원·AI 작업 가이드: [`Guide.md`](./Guide.md)
+- 릴리스 준비·병합: [`docs/RELEASE.md`](./docs/RELEASE.md)
 - 현재 API 계약: [`API.md`](./API.md)
 - MVP 개발·검수 가이드: [`docs/MVP-IMPLEMENTATION.md`](./docs/MVP-IMPLEMENTATION.md)
 
